@@ -19,7 +19,8 @@ namespace LiveRadio
         HostOnly
     }
 
-    public enum ModelSide { Right, Left, Off }
+    /// <summary>Where the small radio sits on the cart. Front is the end away from the handle.</summary>
+    public enum ModelSide { Front, Back, Left, Right, Off }
 
     [BepInPlugin(Guid, Name, Version)]
     [BepInDependency("nickklmao.menulib", BepInDependency.DependencyFlags.HardDependency)]
@@ -38,7 +39,7 @@ namespace LiveRadio
         internal static ConfigEntry<int> Volume;
         internal static ConfigEntry<float> Range;
         internal static ConfigEntry<ModelSide> Model;
-        internal static ConfigEntry<float> ModelHeight;
+        internal static ConfigEntry<float> ModelHeight, ModelSize;
 
         private void Awake()
         {
@@ -55,8 +56,9 @@ namespace LiveRadio
             Volume = Config.Bind("Sound", "Volume", 4, new ConfigDescription("Your own radio volume, 0 to 10. Only you hear this change.", new AcceptableValueRange<int>(0, 10)));
             Range = Config.Bind("Sound", "HearingRange", 24f, new ConfigDescription("How far away the radio can be heard, in metres.", new AcceptableValueRange<float>(6f, 80f)));
 
-            Model = Config.Bind("Look", "RadioOnCart", ModelSide.Right, "Show a small radio on the side of the cart. Its light shows the state: green live, amber connecting, red problem.");
-            ModelHeight = Config.Bind("Look", "RadioHeight", 0.55f, new ConfigDescription("How high on the side of the cart the radio sits: 0 low, 1 high.", new AcceptableValueRange<float>(0f, 1f)));
+            Model = Config.Bind("Look", "RadioOnCart", ModelSide.Front, "Where the small radio sits on the cart: Front (away from the handle), Back, Left, Right, or Off. Its light shows the state: green live, amber connecting, red problem.");
+            ModelHeight = Config.Bind("Look", "RadioHeight", 0.5f, new ConfigDescription("How high on the cart the radio sits: 0 low, 1 high.", new AcceptableValueRange<float>(0f, 1f)));
+            ModelSize = Config.Bind("Look", "RadioSize", 0.85f, new ConfigDescription("Size of the cart radio, 1 is the original size.", new AcceptableValueRange<float>(0.4f, 1.6f)));
 
             StationBook.Load();
             new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);

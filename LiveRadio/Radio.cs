@@ -372,26 +372,54 @@ namespace LiveRadio
             }
             if (!any || baseMaterial == null) return null;
 
-            float side = Plugin.Model.Value == ModelSide.Right ? 1f : -1f;
+            float size = Plugin.ModelSize.Value;
             var scale = cart.lossyScale;
             Vector3 inverse = new Vector3(1f / Mathf.Max(Mathf.Abs(scale.x), 0.0001f), 1f / Mathf.Max(Mathf.Abs(scale.y), 0.0001f), 1f / Mathf.Max(Mathf.Abs(scale.z), 0.0001f));
 
+            // the front of the cart is the end away from the handle
+            Vector3 front = Vector3.forward;
+            var grab = radio.GetComponent<PhysGrabCart>();
+            Transform handle = grab != null ? (grab.handlePoint != null ? grab.handlePoint : grab.cartGrabPoint) : null;
+            if (handle != null)
+            {
+                Vector3 away = local.center - cart.InverseTransformPoint(handle.position);
+                away.y = 0f;
+                if (away.sqrMagnitude > 0.0001f)
+                    front = Mathf.Abs(away.x) > Mathf.Abs(away.z) ? new Vector3(Mathf.Sign(away.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(away.z));
+            }
+            Vector3 right = Vector3.Cross(Vector3.up, front);
+            Vector3 outward;
+            switch (Plugin.Model.Value)
+            {
+                case ModelSide.Back: outward = -front; break;
+                case ModelSide.Right: outward = right; break;
+                case ModelSide.Left: outward = -right; break;
+                default: outward = front; break;
+            }
+
+            // flush against that wall, facing outward
+            float reach = Mathf.Abs(outward.x) * local.extents.x + Mathf.Abs(outward.z) * local.extents.z;
+            float depth = (0.045f * size + 0.004f) * (Mathf.Abs(outward.x) * inverse.x + Mathf.Abs(outward.z) * inverse.z);
+
             var root = new GameObject("LiveRadioModel").transform;
             root.SetParent(cart, false);
-            root.localPosition = new Vector3(local.center.x + side * (local.extents.x + 0.03f * inverse.x), Mathf.Lerp(local.min.y, local.max.y, Plugin.ModelHeight.Value), local.center.z);
-            root.localRotation = Quaternion.Euler(0f, side > 0 ? 90f : -90f, 0f);
-            root.localScale = inverse;
+            root.localPosition = new Vector3(local.center.x, Mathf.Lerp(local.min.y, local.max.y, Plugin.ModelHeight.Value), local.center.z) + outward * (reach + depth);
+            root.localRotation = Quaternion.LookRotation(outward, Vector3.up);
+            root.localScale = inverse * size;
 
             var body = new Color(0.17f, 0.19f, 0.23f);
             var dark = new Color(0.05f, 0.05f, 0.06f);
             var steel = new Color(0.72f, 0.75f, 0.8f);
 
-            Part(root, baseMaterial, PrimitiveType.Cube, new Vector3(0f, 0f, 0f), new Vector3(0.36f, 0.22f, 0.12f), Vector3.zero, body);
-            Part(root, baseMaterial, PrimitiveType.Cylinder, new Vector3(-0.085f, -0.01f, 0.062f), new Vector3(0.12f, 0.004f, 0.12f), new Vector3(90f, 0f, 0f), dark);
-            Part(root, baseMaterial, PrimitiveType.Cylinder, new Vector3(0.085f, -0.01f, 0.062f), new Vector3(0.12f, 0.004f, 0.12f), new Vector3(90f, 0f, 0f), dark);
-            Part(root, baseMaterial, PrimitiveType.Cube, new Vector3(0f, 0.075f, 0.062f), new Vector3(0.2f, 0.022f, 0.004f), Vector3.zero, steel);
-            Part(root, baseMaterial, PrimitiveType.Cylinder, new Vector3(0.13f, 0.22f, -0.03f), new Vector3(0.012f, 0.14f, 0.012f), new Vector3(0f, 0f, -12f), steel);
-            var lightPart = Part(root, baseMaterial, PrimitiveType.Sphere, new Vector3(0.14f, 0.075f, 0.064f), new Vector3(0.028f, 0.028f, 0.012f), Vector3.zero, Color.gray);
+            // a compact boombox: body, two speakers, a display strip, a carry handle and a status light
+            Part(root, baseMaterial, PrimitiveType.Cube, new Vector3(0f, 0f, 0f), new Vector3(0.32f, 0.19f, 0.09f), Vector3.zero, body);
+            Part(root, baseMaterial, PrimitiveType.Cylinder, new Vector3(-0.078f, -0.012f, 0.047f), new Vector3(0.105f, 0.004f, 0.105f), new Vector3(90f, 0f, 0f), dark);
+            Part(root, baseMaterial, PrimitiveType.Cylinder, new Vector3(0.078f, -0.012f, 0.047f), new Vector3(0.105f, 0.004f, 0.105f), new Vector3(90f, 0f, 0f), dark);
+            Part(root, baseMaterial, PrimitiveType.Cube, new Vector3(0f, 0.062f, 0.047f), new Vector3(0.18f, 0.02f, 0.004f), Vector3.zero, steel);
+            Part(root, baseMaterial, PrimitiveType.Cube, new Vector3(0f, 0.112f, 0f), new Vector3(0.17f, 0.012f, 0.014f), Vector3.zero, steel);
+            Part(root, baseMaterial, PrimitiveType.Cube, new Vector3(-0.085f, 0.1f, 0f), new Vector3(0.012f, 0.03f, 0.014f), Vector3.zero, steel);
+            Part(root, baseMaterial, PrimitiveType.Cube, new Vector3(0.085f, 0.1f, 0f), new Vector3(0.012f, 0.03f, 0.014f), Vector3.zero, steel);
+            var lightPart = Part(root, baseMaterial, PrimitiveType.Sphere, new Vector3(0.12f, 0.062f, 0.049f), new Vector3(0.024f, 0.024f, 0.01f), Vector3.zero, Color.gray);
 
             return new RadioModel(lightPart.GetComponent<Renderer>().material);
         }

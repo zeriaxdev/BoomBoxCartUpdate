@@ -31,14 +31,14 @@ Everyone can press **Save this station for me** on what is playing, so good link
 
 ## Settings
 
-All in the mod list (REPOConfig) or `BepInEx/config/zeriaxdev.LiveRadio.cfg`: keys, who may change the link, volume (0 to 10), hearing range in metres, whether the radio shows on the cart (left, right or off) and how high, and whether the station carries on in the next level.
+All in the mod list (REPOConfig) or `BepInEx/config/zeriaxdev.LiveRadio.cfg`: keys, who may change the link, volume (0 to 10), hearing range in metres, where the small radio sits on the cart (front, back, left, right or off), how high and how big, and whether the station carries on in the next level.
 
 ## Good to know
 
 - **Everyone needs the same version** of this mod to hear the radio. Players without it can still play; they just hear nothing.
 - **Privacy:** each player's game connects to the station's server, so the station can see everyone's IP address, like any radio stream. Only play links you trust, or set the mode to *HostOnly*. Links that point at your own computer or local network are refused.
 - Works in single-player too (it plays only for you).
-- The radio is built from simple shapes and the cart's own material. If it sits in the wrong place on a cart, change `RadioOnCart` and `RadioHeight`.
+- The radio is built from simple shapes and the cart's own material. If it sits in the wrong place on a cart, change `RadioOnCart`, `RadioHeight` and `RadioSize`.
 
 ## Requirements
 

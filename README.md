@@ -1,95 +1,51 @@
-# BoomboxCartUpgrade 
+# Live Radio
 
-Adds a "Boombox" component into the cart with its own UI that plays video links as audio from the cart. 
-Has volume and quality sliders as well to configure the music to your liking. One player can control the 
-Boombox UI at any time, and everyone (with the mod installed) can hear the songs you play too!
+Put an internet radio on your cart. Paste a stream, `.m3u` or `.pls` link, and everyone in the lobby with the mod hears the same station from the cart. No downloading, no YouTube tools, so it also works on **macOS** native ports.
 
-Current websites you can play audio from:
- - Youtube (Music)
- - SoundCloud
- - Rutube
- - music.yandex
- - Bilibili
+## How to use
 
-Reach out to me (link at the end) for issues with any service listed here, or suggestions on adding new ones from <a href="https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md">these sites</a>
+1. Grab a cart and press **Y**, or open the pause menu and press **Radio**.
+2. Press **Paste a link...** and enter a link, or **Play the link in my clipboard**, or pick one of your **saved stations**.
+3. The cart's radio starts for everyone who runs the mod. A small radio on the side of the cart has a light: green is live, amber is connecting, red is a problem.
 
-## Usage
+The radio page also has **Stop the radio**, **Let someone else DJ**, a **Volume** slider (only you hear that), **Mute for me** (or press **F7**), **Save this station for me**, **Copy the link**, and a switch to remove saved stations.
 
-<p>Everyone in the lobby needs the mod to be able to hear the boombox. However, if someone does not have the mod, you will still be able to play together.</p>
-<p>Incompatible with the original BoomBox mod. May cause crashes.</p>
+## Who changes the station
 
-<p>How to use mod:</p>
-<ol>
-    <li>Grab on to a cart</li>
-    <li>Press 'Y' on your keyboard (note: 'Y' is the default key - can be changed. Only one person can have the UI open at a time)</li>
-    <li>Paste in a video link for the music/video you want to play</li>
-    <li>Press 'Play', wait a moment for the video to download (longer videos may take longer), and audio should start playing!</li>
-    <li>To adjust config options ingame use something like <a href="https://thunderstore.io/c/repo/p/nickklmao/REPOConfig/">REPOconfig</a></li>
-</ol>
-<p>Known Issues:</p>
-<ul>
-    <li>When the menu is opened you can still move and click through it</li>
-    <li>A lot of browsers will not work for the downloader
-    <li>Singleplayer does NOT work at all. Clicking "Host Game" and playing solo works though!</li>
-</ul>
+`Sharing > WhoCanChangeTheLink` (the host's setting counts):
 
-<p>Possible Future Features:</p>
-<ul>
-    <li>Suggest some maybe!</li>
-</ul>
+| Mode | What happens |
+|---|---|
+| **FirstDJ** (default) | The first player to start a station is the DJ. Nobody else can change it until the DJ stops, presses *Let someone else DJ*, or leaves. The host can always take over. |
+| **Anyone** | Everyone can change it any time. |
+| **HostOnly** | Only the host can. |
 
-## Features
-- Supports timestamps from YouTube (music) and Soundcloud embedded in the link. (Also has a config setting)
-- Cookie passthrough
-- Some cool visual effects: RGB underglow and a frequency visualiser
+Everyone can press **Save this station for me** on what is playing, so good links spread without copying them by hand. Your saved stations live in `BepInEx/config/zeriaxdev.LiveRadio.stations.json`; edit it by hand if you like. A late joiner hears the current station right away, and with `KeepPlayingNextLevel` the station carries on to the next level.
 
-## Issues
+## What links work
 
-### No audio
-- Causes
-    - Pressing the mute button (default key "M")
-    - Outdated mod, or different version to the lobby host
-    - The audio service you are downloading from does not support your region
-    - An internal error of ffmpeg or yt-dl (dependencies)
-    - Error when downloading dependencies
+- **MP3 and Ogg Vorbis streams**, for example `https://stream.radioparadise.com/mp3-128`.
+- **`.m3u` and `.pls` playlists**: the first playable stream inside is used, and AAC entries are skipped.
+- **Not supported:** AAC streams and HLS (`.m3u8`). The game's Unity cannot decode them; the radio tells you when a link is one of those. Most stations offer an MP3 stream.
+- Plain `http://` links are retried as `https://` if the game refuses them.
 
-- Fixes
-    - If you can view the game logs, they might provide some helpful information, e.g. a dependency download error, region block, etc.
-    - Delete the BoomboxedCart located here:
-    ../Steamlibrary/steamapps/common/REPO/**BoomboxedCart**
-    or enable the flag in the config file (BepInEx/config/Doppelclick.BoomboxCartUpgrade.cfg - Debug - ReinstallResources: true) and launch the game
-    - If your region is blocked, use a VPN server in e.g. America or Central Europe, or view the fixes for "Sign in to confirm you're not a bot"
+## Settings
 
-### "Sign in to confirm you're not a bot"
-- Causes
-    - YouTube does not like your ip :(
-    - You have been flagged for "suspicious" activity
+All in the mod list (REPOConfig) or `BepInEx/config/zeriaxdev.LiveRadio.cfg`: keys, who may change the link, volume (0 to 10), hearing range in metres, whether the radio shows on the cart (left, right or off) and how high, and whether the station carries on in the next level.
 
-- Fixes
-    - Use a different streaming service, e.g. Soundcloud - This is the easiest and most reliable fix
-    - Head to the mod's settings and select a browser for Downloader - Browser: (NONE, chrome, firefox, edge, brave, safari)
-    Please note: This will most likely not work, as a lot of browsers do not store your cookies in plain text anymore.
-    - Alternatively: Extract your cookies to a file using an extension such as <a href="https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc">this</a>.
-    Then paste the path to the cookies file into Downloader - CustomCookiePath, such as C:\Users\Me\Downloads\cookies.txt
-    - Please note. It is highly recommended to use a youtube account that is not your main for this, although it is highly unlikely, you may get it banned for botting. (Be signed into an alt account when extracting cookies, or while using the Browser)
+## Good to know
 
-- To enable the console window, head to your mod config directory, into the BepInEx config file and enable the console (BepInEx/config/BepInEx.cfg / Logging.Console / Enabled)
-- Ideally also turn on log level Debug.
+- **Everyone needs the same version** of this mod to hear the radio. Players without it can still play; they just hear nothing.
+- **Privacy:** each player's game connects to the station's server, so the station can see everyone's IP address, like any radio stream. Only play links you trust, or set the mode to *HostOnly*. Links that point at your own computer or local network are refused.
+- Works in single-player too (it plays only for you).
+- The radio is built from simple shapes and the cart's own material. If it sits in the wrong place on a cart, change `RadioOnCart` and `RadioHeight`.
 
-### No fix found
-Launch the game with the console enabled and send the log into the <a href="https://discord.com/channels/1344557689979670578/1439361913933795489">mod thread</a> on the <a href="https://discord.com/channels/1344557689979670578/1439361913933795489">REPO Modding discord server</a>
+## Requirements
+
+BepInExPack and **MenuLib** (the game-style menu library, also used by REPOConfig).
 
 ## Credits
-<p>A HUGE thanks to @survivalq and their <a href="https://github.com/survivalq/SemiBoombox">SemiBoombox Mod</a> for critical funcionality for parts of this mod. If you're looking to make your own boombox mod or just play audio from a third-party, check their mod out, it is much better code!!!
 
-Big thanks to all the members in the <a href="https://discord.gg/EYAnUPV7kX">R.E.P.O Modding Server</a> that report bugs and help me test new versions! This includes but not limited to: <a href="https://thunderstore.io/c/repo/p/SteamBlizzard/">Dan</a>, Dreepye, Vehzx, and Wiz!
+Based on [BoomboxCartUpgrade](https://github.com/Doppelclick/BoomBoxCartUpdate) by Doppelclick, MIT licensed: the idea, the cart attachment and the player check come from there. The song downloader, queue and visuals were replaced by live-stream playback, the DJ rules and a MenuLib page. Source: [zeriaxdev/BoomBoxCartUpdate](https://github.com/zeriaxdev/BoomBoxCartUpdate), branch `radio-streams`.
 
-Also big thanks to <a href="https://thunderstore.io/c/repo/p/SteamBlizzard/">Dan</a> for the incredible cover art. Go download his mods too!</p>
-
-
-
-### This mod is based on PhilTec-Philip's BoomboxCartUpdate fork of the original BoomBoxCartMod by ColtG5
-
-## Contact
-
-Feel free to reach out to me on in the repo modding community discord (https://discord.com/invite/vPJtKhYAFe) in this thread: https://discord.com/channels/1344557689979670578/1439361913933795489
+This mod is not affiliated with the game's developers.

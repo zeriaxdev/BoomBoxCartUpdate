@@ -1,0 +1,10 @@
+{
+  "name": "LiveRadio",
+  "version_number": "0.1.0",
+  "website_url": "https://github.com/zeriaxdev/BoomBoxCartUpdate",
+  "description": "Put an internet radio on your cart: paste an MP3 stream, .m3u or .pls link and everyone with the mod hears it. A DJ decides who changes the station. Saved stations, game-style menu, works on Mac.",
+  "dependencies": [
+    "BepInEx-BepInExPack-5.4.2305",
+    "REPOModding-MenuLib-2.6.3"
+  ]
+}

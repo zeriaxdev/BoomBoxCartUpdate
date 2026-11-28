@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<!-- Live Radio icon source. icon.png (256x256) is rendered from this for Thunderstore and the mod manager. -->
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#34507F"/><stop offset="1" stop-color="#16213B"/></linearGradient>
+<linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F6F8FB"/><stop offset=".18" stop-color="#DCE1E8"/><stop offset=".5" stop-color="#B5BDC8"/><stop offset=".52" stop-color="#9BA4B1"/><stop offset="1" stop-color="#CBD1DA"/></linearGradient>
+<linearGradient id="side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5E6673"/><stop offset="1" stop-color="#1B1F27"/></linearGradient>
+<linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6AA7F5"/><stop offset=".5" stop-color="#2358C4"/><stop offset="1" stop-color="#0B2C86"/></linearGradient>
+<radialGradient id="cone" cx=".5" cy=".42" r=".7"><stop offset="0" stop-color="#4A5262"/><stop offset=".6" stop-color="#232832"/><stop offset="1" stop-color="#0E1016"/></radialGradient>
+<filter id="blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
+</defs>
+<rect width="256" height="256" rx="44" fill="url(#bg)"/>
+<ellipse cx="128" cy="226" rx="86" ry="9" fill="#050912" opacity=".55" filter="url(#blur)"/>
+<!-- broadcast arcs -->
+<g fill="none" stroke="#7FB2FF" stroke-width="6" stroke-linecap="round" opacity=".9">
+<path d="M196 30 Q216 40 218 62"/><path d="M186 20 Q228 34 232 74" opacity=".55"/>
+</g>
+<!-- antenna -->
+<path d="M180 88 L206 38" stroke="#1B1F27" stroke-width="10" stroke-linecap="round"/>
+<path d="M180 88 L206 38" stroke="#D5DAE2" stroke-width="5" stroke-linecap="round"/>
+<circle cx="207" cy="36" r="8" fill="url(#steel)" stroke="#1B1F27" stroke-width="3"/>
+<!-- body: side first, then face -->
+<rect x="30" y="98" width="196" height="122" rx="20" fill="url(#side)" stroke="#12151B" stroke-width="3"/>
+<rect x="30" y="90" width="196" height="122" rx="20" fill="url(#steel)" stroke="#3A414D" stroke-width="3"/>
+<rect x="34" y="93" width="188" height="5" rx="2.5" fill="#fff" opacity=".8"/>
+<!-- speaker -->
+<circle cx="87" cy="151" r="42" fill="#1B1F27"/>
+<circle cx="87" cy="151" r="38" fill="url(#cone)" stroke="#6C7482" stroke-width="2"/>
+<g fill="none" stroke="#7A8392" stroke-width="2" opacity=".75"><circle cx="87" cy="151" r="28"/><circle cx="87" cy="151" r="18"/></g>
+<circle cx="87" cy="151" r="8" fill="#9AA3B1"/>
+<ellipse cx="74" cy="133" rx="20" ry="9" fill="#fff" opacity=".12" transform="rotate(-25 74 133)"/>
+<!-- display -->
+<rect x="140" y="112" width="74" height="34" rx="8" fill="#0A1022" stroke="#2A3550" stroke-width="2"/>
+<rect x="144" y="116" width="66" height="26" rx="5" fill="url(#glass)"/>
+<rect x="144" y="116" width="66" height="11" rx="5" fill="#fff" opacity=".28"/>
+<text x="177" y="136" font-family="Helvetica,Arial,sans-serif" font-weight="bold" font-size="15" text-anchor="middle" fill="#EAF4FF" letter-spacing="2">LIVE</text>
+<!-- knobs -->
+<g><circle cx="158" cy="182" r="13" fill="#12151B"/><circle cx="158" cy="181" r="11" fill="url(#steel)"/><path d="M158 172 V181" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round"/></g>
+<g><circle cx="196" cy="182" r="13" fill="#12151B"/><circle cx="196" cy="181" r="11" fill="url(#steel)"/><path d="M196 172 L201 179" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round"/></g>
+</svg>

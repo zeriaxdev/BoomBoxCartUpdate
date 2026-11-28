@@ -365,3 +365,4 @@ FodyWeavers.xsd
 
 # Mac build output
 /build/
+/dist/

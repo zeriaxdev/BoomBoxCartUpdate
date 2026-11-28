@@ -26,8 +26,11 @@ namespace LiveRadio
         private static bool removeMode;
         private static bool opening;
 
+        // the pause menu rows are about 40 units apart: QUIT GAME at y 25, MODS (REPOConfig) at y 65, so the free slot above MODS is 105
+        private static readonly Vector2 PauseMenuButton = new Vector2(126f, 105f);
+
         internal static void Register() =>
-            MenuAPI.AddElementToEscapeMenu(parent => MenuAPI.CreateREPOButton("Radio", () => Open(Radio.Nearest(), false), parent, new Vector2(126f, 25f)));
+            MenuAPI.AddElementToEscapeMenu(parent => MenuAPI.CreateREPOButton("Radio", () => Open(Radio.Nearest(), false), parent, PauseMenuButton));
 
         internal static void Open(Radio radio, bool fromHotkey)
         {
@@ -63,7 +66,7 @@ namespace LiveRadio
         {
             if (target == null) return;
 
-            page = MenuAPI.CreateREPOPopupPage("Live Radio", false, true, 1.2f, Center);
+            page = MenuAPI.CreateREPOPopupPage("Live Radio", false, true, 0.5f, Center);
             page.pageDimmerOpacity = 0.92f;                 // hides the pause menu behind the page
             page.scrollView.scrollSpeed = 3f;
             page.maskPadding = page.maskPadding with { top = 35 };
@@ -77,25 +80,25 @@ namespace LiveRadio
         private static void Fill(REPOPopupPage p, Radio radio)
         {
             // now playing
-            AddLabel(p, 30f, l => headLabel = l);
-            AddLabel(p, 24f, l => stationLabel = l);
-            for (int i = 0; i < DetailLines; i++) { int slot = i; AddLabel(p, 19f, l => detailLabels[slot] = l); }
-            AddSpace(p, 10f);
+            AddLabel(p, 30f, 34f, l => headLabel = l);
+            AddLabel(p, 24f, 28f, l => stationLabel = l);
+            for (int i = 0; i < DetailLines; i++) { int slot = i; AddLabel(p, 19f, 20f, l => detailLabels[slot] = l); }
+            AddSpace(p, 6f);
 
             // what to play
             AddButton(p, "Paste a link...", AskForLink);
             AddButton(p, "Play the link in my clipboard", () => radio.RequestPlay(GUIUtility.systemCopyBuffer, null));
             AddButton(p, "Stop the radio", radio.RequestStop);
             AddButton(p, "Let someone else DJ", radio.RequestRelease);
-            AddSpace(p, 10f);
+            AddSpace(p, 6f);
 
             // sound
             p.AddElementToScrollView(s => MenuAPI.CreateREPOSlider("Volume", "Only you hear this", (int v) => Plugin.Volume.Value = v, s, min: 0, max: 10, defaultValue: Plugin.Volume.Value, prefix: "", postfix: "/10").rectTransform);
             p.AddElementToScrollView(s => MenuAPI.CreateREPOToggle("Mute for me", (bool on) => Radio.Muted = on, s, defaultValue: Radio.Muted).rectTransform);
-            AddSpace(p, 10f);
+            AddSpace(p, 6f);
 
             // saved stations
-            AddLabel(p, 20f, l => l.labelTMP.text = "<color=#9AA3B5>SAVED STATIONS</color>");
+            AddLabel(p, 18f, 22f, l => l.labelTMP.text = "<color=#9AA3B5>SAVED STATIONS</color>");
             foreach (var station in StationBook.Items.ToArray())
             {
                 var chosen = station;
@@ -106,9 +109,9 @@ namespace LiveRadio
                     else radio.RequestPlay(chosen.url, chosen.name);
                 });
             }
-            if (StationBook.Items.Count == 0) AddLabel(p, 19f, l => l.labelTMP.text = "<color=#9AA3B5>None yet. Paste a link, then save it.</color>");
+            if (StationBook.Items.Count == 0) AddLabel(p, 18f, 22f, l => l.labelTMP.text = "<color=#9AA3B5>None yet. Paste a link, then save it.</color>");
 
-            AddSpace(p, 6f);
+            AddSpace(p, 4f);
             if (radio.IsOn && !StationBook.Has(radio.Url))
                 AddButton(p, "Save this station for me", () => { StationBook.Add(radio.Title, radio.Url); Rebuild(); });
             if (radio.IsOn)
@@ -116,11 +119,14 @@ namespace LiveRadio
             p.AddElementToScrollView(s => MenuAPI.CreateREPOToggle("Remove saved stations", (bool on) => { removeMode = on; Rebuild(); }, s, defaultValue: removeMode).rectTransform);
         }
 
-        private static void AddLabel(REPOPopupPage p, float size, Action<REPOLabel> keep) =>
+        // MenuLib gives every label a 30-unit row whatever its font; the scroll view uses the row height, so set it to fit the text
+        private static void AddLabel(REPOPopupPage p, float size, float height, Action<REPOLabel> keep) =>
             p.AddElementToScrollView(s =>
             {
                 var label = MenuAPI.CreateREPOLabel("", s);
                 label.labelTMP.fontSize = size;
+                label.rectTransform.sizeDelta = new Vector2(200f, height);
+                label.labelTMP.rectTransform.sizeDelta = new Vector2(200f, height);
                 keep(label);
                 return label.rectTransform;
             });

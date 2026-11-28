@@ -197,7 +197,7 @@ namespace LiveRadio
             {
                 case ControlMode.Anyone: return "Anyone can change the station.";
                 case ControlMode.HostOnly: return "Only the host can change the station.";
-                default: return Dj >= 0 ? "DJ: " + DjName() + (IsDj ? " (you)" : "") : "No DJ yet. Whoever starts a station becomes the DJ.";
+                default: return Dj >= 0 ? "DJ: " + DjName() + (IsDj ? " (you)" : "") : "No DJ yet. Start a station to be the DJ.";
             }
         }
 

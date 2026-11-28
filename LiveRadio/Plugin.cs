@@ -28,7 +28,7 @@ namespace LiveRadio
     {
         public const string Guid = "zeriaxdev.LiveRadio";
         public const string Name = "Live Radio";
-        public const string Version = "0.1.0";
+        public const string Version = "0.1.1";
 
         internal static Plugin Instance;
         internal static ManualLogSource Log;
@@ -40,6 +40,7 @@ namespace LiveRadio
         internal static ConfigEntry<float> Range;
         internal static ConfigEntry<ModelSide> Model;
         internal static ConfigEntry<float> ModelHeight, ModelSize;
+        internal static ConfigEntry<string> ModelName;
 
         private void Awake()
         {
@@ -56,9 +57,10 @@ namespace LiveRadio
             Volume = Config.Bind("Sound", "Volume", 4, new ConfigDescription("Your own radio volume, 0 to 10. Only you hear this change.", new AcceptableValueRange<int>(0, 10)));
             Range = Config.Bind("Sound", "HearingRange", 24f, new ConfigDescription("How far away the radio can be heard, in metres.", new AcceptableValueRange<float>(6f, 80f)));
 
-            Model = Config.Bind("Look", "RadioOnCart", ModelSide.Front, "Where the small radio sits on the cart: Front (away from the handle), Back, Left, Right, or Off. Its light shows the state: green live, amber connecting, red problem.");
+            Model = Config.Bind("Look", "RadioOnCart", ModelSide.Front, "Where the radio sits on the cart: Front (away from the handle), Back, Left, Right, or Off.");
             ModelHeight = Config.Bind("Look", "RadioHeight", 0.5f, new ConfigDescription("How high on the cart the radio sits: 0 low, 1 high.", new AcceptableValueRange<float>(0f, 1f)));
-            ModelSize = Config.Bind("Look", "RadioSize", 0.85f, new ConfigDescription("Size of the cart radio, 1 is the original size.", new AcceptableValueRange<float>(0.4f, 1.6f)));
+            ModelSize = Config.Bind("Look", "RadioSize", 1f, new ConfigDescription("Size of the cart radio, 1 is a normal boombox.", new AcceptableValueRange<float>(0.4f, 2f)));
+            ModelName = Config.Bind("Look", "RadioModel", "Valuable Museum Boombox", "Which of the game's own radios to show: Valuable Museum Boombox, Valuable Radio, Valuable Manor Radio or Shop Radio. Needs a new level to change.");
 
             StationBook.Load();
             new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);

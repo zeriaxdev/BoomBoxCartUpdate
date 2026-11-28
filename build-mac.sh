@@ -16,7 +16,7 @@ CSC=$(ls -d /usr/local/share/dotnet/sdk/*/Roslyn/bincore/csc.dll 2>/dev/null | s
 
 REFS=()
 for f in mscorlib netstandard System System.Core System.Xml System.Xml.Linq System.Data System.Numerics System.Net.Http System.IO.Compression System.IO.Compression.FileSystem Newtonsoft.Json Assembly-CSharp \
-         Photon3Unity3D PhotonRealtime PhotonUnityNetworking PhotonUnityNetworking.Utilities Unity.InputSystem Unity.InputSystem.ForUI Unity.TextMeshPro UnityEngine.UI; do
+         Photon3Unity3D PhotonRealtime PhotonUnityNetworking PhotonUnityNetworking.Utilities Unity.InputSystem Unity.InputSystem.ForUI Unity.TextMeshPro UnityEngine.UI System.Memory System.Runtime.CompilerServices.Unsafe System.Buffers; do
   [ -f "$MANAGED/$f.dll" ] && REFS+=("-reference:$MANAGED/$f.dll")
 done
 for f in "$MANAGED"/UnityEngine.dll "$MANAGED"/UnityEngine.*Module.dll; do REFS+=("-reference:$f"); done
@@ -33,5 +33,6 @@ echo "built build/LiveRadio.dll"
 VERSION=$(sed -n 's/.*"version_number": *"\([^"]*\)".*/\1/p' manifest.json)
 rm -f "dist/LiveRadio-$VERSION.zip"
 mkdir -p dist
-zip -q -j "dist/LiveRadio-$VERSION.zip" manifest.json icon.png README.md CHANGELOG.md LICENSE.txt build/LiveRadio.dll
+cp LiveRadio/NLayer/LICENSE.txt build/LICENSE-NLayer.txt
+zip -q -j "dist/LiveRadio-$VERSION.zip" manifest.json icon.png README.md CHANGELOG.md LICENSE.txt build/LICENSE-NLayer.txt build/LiveRadio.dll
 echo "packaged dist/LiveRadio-$VERSION.zip"

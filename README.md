@@ -6,7 +6,7 @@ Put an internet radio on your cart. Paste a stream, `.m3u` or `.pls` link, and e
 
 1. Grab a cart and press **Y**, or open the pause menu and press **Radio**.
 2. Press **Paste a link...** and enter a link, or **Play the link in my clipboard**, or pick one of your **saved stations**.
-3. The cart's radio starts for everyone who runs the mod. A small radio on the side of the cart has a light: green is live, amber is connecting, red is a problem.
+3. The cart's radio starts for everyone who runs the mod. The game's own boombox sits on the front of the cart while it plays.
 
 The radio page also has **Stop the radio**, **Let someone else DJ**, a **Volume** slider (only you hear that), **Mute for me** (or press **F7**), **Save this station for me**, **Copy the link**, and a switch to remove saved stations.
 
@@ -24,21 +24,22 @@ Everyone can press **Save this station for me** on what is playing, so good link
 
 ## What links work
 
-- **MP3 and Ogg Vorbis streams**, for example `https://stream.radioparadise.com/mp3-128`.
-- **`.m3u` and `.pls` playlists**: the first playable stream inside is used, and AAC entries are skipped.
-- **Not supported:** AAC streams and HLS (`.m3u8`). The game's Unity cannot decode them; the radio tells you when a link is one of those. Most stations offer an MP3 stream.
+- **MP3 streams**, for example `https://stream.radioparadise.com/mp3-128` or `https://stream.radiohelsinki.fi/`. Most stations offer an MP3 stream.
+- **`.m3u` and `.pls` playlists**: the first playable stream inside is used, and AAC and Ogg entries are skipped.
+- **Not supported:** AAC streams, Ogg streams and HLS (`.m3u8`). The radio tells you when a link is one of those.
 - Plain `http://` links are retried as `https://` if the game refuses them.
+- The radio decodes MP3 itself (NLayer), because the game's own audio loader cannot play endless live streams.
 
 ## Settings
 
-All in the mod list (REPOConfig) or `BepInEx/config/zeriaxdev.LiveRadio.cfg`: keys, who may change the link, volume (0 to 10), hearing range in metres, where the small radio sits on the cart (front, back, left, right or off), how high and how big, and whether the station carries on in the next level.
+All in the mod list (REPOConfig) or `BepInEx/config/zeriaxdev.LiveRadio.cfg`: keys, who may change the link, volume (0 to 10), hearing range in metres, where the radio sits on the cart (front, back, left, right or off), how high, how big, and which of the game's own radios to show, and whether the station carries on in the next level.
 
 ## Good to know
 
 - **Everyone needs the same version** of this mod to hear the radio. Players without it can still play; they just hear nothing.
 - **Privacy:** each player's game connects to the station's server, so the station can see everyone's IP address, like any radio stream. Only play links you trust, or set the mode to *HostOnly*. Links that point at your own computer or local network are refused.
 - Works in single-player too (it plays only for you).
-- The radio is built from simple shapes and the cart's own material. If it sits in the wrong place on a cart, change `RadioOnCart`, `RadioHeight` and `RadioSize`.
+- The cart's radio is a copy of the game's own boombox (only the look: no scripts, physics or sound come with it). If it sits in the wrong place, change `RadioOnCart`, `RadioHeight` and `RadioSize`; `RadioModel` picks another of the game's radios.
 
 ## Requirements
 
@@ -46,6 +47,6 @@ BepInExPack and **MenuLib** (the game-style menu library, also used by REPOConfi
 
 ## Credits
 
-Based on [BoomboxCartUpgrade](https://github.com/Doppelclick/BoomBoxCartUpdate) by Doppelclick, MIT licensed: the idea, the cart attachment and the player check come from there. The song downloader, queue and visuals were replaced by live-stream playback, the DJ rules and a MenuLib page. Source: [zeriaxdev/BoomBoxCartUpdate](https://github.com/zeriaxdev/BoomBoxCartUpdate), branch `radio-streams`.
+Based on [BoomboxCartUpgrade](https://github.com/Doppelclick/BoomBoxCartUpdate) by Doppelclick, MIT licensed: the idea, the cart attachment and the player check come from there. The song downloader, queue and visuals were replaced by live-stream playback, the DJ rules and a MenuLib page. MP3 decoding uses [NLayer](https://github.com/naudio/NLayer) (MIT, copyright 2018 Mark Heath, Andrew Ward and contributors), bundled as source; its license is in `LICENSE-NLayer.txt`. Source: [zeriaxdev/BoomBoxCartUpdate](https://github.com/zeriaxdev/BoomBoxCartUpdate), branch `radio-streams`.
 
 This mod is not affiliated with the game's developers.

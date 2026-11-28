@@ -121,7 +121,6 @@ namespace LiveRadio
         internal bool IsDj => Dj >= 0 && Dj == RadioNet.LocalActor;
 
         internal StreamPlayer Player;
-        private RadioModel model;
 
         private void Awake()
         {
@@ -129,7 +128,8 @@ namespace LiveRadio
             var audio = new GameObject("LiveRadioAudio");
             audio.transform.SetParent(transform, false);
             Player = audio.AddComponent<StreamPlayer>();
-            model = RadioModel.Build(this);
+            try { RadioModel.Build(this); }
+            catch (Exception e) { Plugin.Log.LogWarning("Could not add the radio model to the cart: " + e.Message); }   // the radio works without it
         }
 
         private void Start()
@@ -153,7 +153,6 @@ namespace LiveRadio
 
             float level = Muted ? 0f : Mathf.Clamp(Plugin.Volume.Value, 0, 10) / 10f;
             Player.SetSound(level * 0.7f, Plugin.Range.Value);
-            model?.Show(Player.State);
         }
 
         internal static Radio Nearest()
@@ -172,28 +171,50 @@ namespace LiveRadio
 
         // ---- what the page shows ----
 
-        internal string StatusLine()
+        // short pieces for the page, so nothing runs off the edge
+
+        internal string Headline()
         {
-            if (!IsOn) return "<color=#9AA3B5>Radio is off</color>";
+            if (!IsOn) return "<color=#9AA3B5>RADIO OFF</color>";
             switch (Player.State)
             {
-                case RadioState.Live: return "<color=#5FD068>LIVE</color>  " + Title;
+                case RadioState.Live: return "<color=#5FD068>LIVE</color>";
                 case RadioState.Looking:
-                case RadioState.Connecting: return "<color=#F0B040>" + Player.Message + "</color>  " + Title;
-                case RadioState.Problem: return "<color=#E5604D>" + Player.Message + "</color>";
-                default: return Title;
+                case RadioState.Connecting: return "<color=#F0B040>CONNECTING...</color>";
+                case RadioState.Problem: return "<color=#E5604D>PROBLEM</color>";
+                default: return "";
             }
         }
 
-        internal string InfoLine()
+        internal string StationName() => IsOn ? Shorten(Title, 26) : "Pick a station below";
+
+        /// <summary>What is wrong, or who the DJ is.</summary>
+        internal string Detail()
         {
-            if (!string.IsNullOrEmpty(Notice)) return "<color=#F0B040>" + Notice + "</color>";
+            if (!string.IsNullOrEmpty(Notice)) return Notice;
+            if (IsOn && (Player.State == RadioState.Problem || Player.State == RadioState.Looking || Player.State == RadioState.Connecting) && !string.IsNullOrEmpty(Player.Message)) return Player.Message;
             switch (Plugin.Control.Value)
             {
-                case ControlMode.Anyone: return "Anyone can change the station";
-                case ControlMode.HostOnly: return "Only the host can change the station";
-                default: return Dj >= 0 ? "DJ: " + DjName() + (IsDj ? " (you)" : "") : "No DJ yet: the next station you start makes you the DJ";
+                case ControlMode.Anyone: return "Anyone can change the station.";
+                case ControlMode.HostOnly: return "Only the host can change the station.";
+                default: return Dj >= 0 ? "DJ: " + DjName() + (IsDj ? " (you)" : "") : "No DJ yet. Whoever starts a station becomes the DJ.";
             }
+        }
+
+        internal static string Shorten(string text, int length) => text.Length <= length ? text : text.Substring(0, length - 1).TrimEnd() + "...";
+
+        /// <summary>Break text into lines of at most this many characters, at spaces.</summary>
+        internal static List<string> Wrap(string text, int width)
+        {
+            var lines = new List<string>();
+            string line = "";
+            foreach (string word in (text ?? "").Split(' '))
+            {
+                if (line.Length > 0 && line.Length + 1 + word.Length > width) { lines.Add(line); line = word; }
+                else line = line.Length == 0 ? word : line + " " + word;
+            }
+            if (line.Length > 0) lines.Add(line);
+            return lines;
         }
 
         private string DjName()
@@ -342,39 +363,53 @@ namespace LiveRadio
         }
     }
 
-    /// <summary>A small radio on the side of the cart, built from simple shapes with the cart's own material so it renders on any graphics backend.</summary>
-    internal class RadioModel
+    /// <summary>
+    /// The game's own radio model on the cart. It is copied from a prefab the game already has in memory (the museum boombox by default),
+    /// keeping only meshes and materials, so it is pure decoration: no scripts, physics, lights or sound come along.
+    /// </summary>
+    internal static class RadioModel
     {
-        private readonly Material light;
-        private RadioState shown = (RadioState)(-1);
+        private static readonly string[] Fallbacks = { "Valuable Museum Boombox", "Valuable Radio", "Valuable Manor Radio", "Shop Radio" };
+        private static GameObject cachedPrefab;
+        private static string cachedName;
+        private static bool warned;
 
-        private RadioModel(Material light) { this.light = light; }
-
-        internal static RadioModel Build(Radio radio)
+        private static GameObject FindPrefab()
         {
-            if (Plugin.Model.Value == ModelSide.Off) return null;
+            string wanted = Plugin.ModelName.Value;
+            if (cachedPrefab != null && cachedName == wanted) return cachedPrefab;
 
-            Material baseMaterial = null;
-            Bounds local = default;
-            bool any = false;
-            var cart = radio.transform;
-            foreach (var renderer in radio.GetComponentsInChildren<MeshRenderer>())
+            var names = new List<string>();
+            if (!string.IsNullOrWhiteSpace(wanted)) names.Add(wanted.Trim());
+            names.AddRange(Fallbacks);
+
+            var all = Resources.FindObjectsOfTypeAll<GameObject>();
+            foreach (string name in names)
             {
-                if (renderer.sharedMaterial == null) continue;
-                if (baseMaterial == null) baseMaterial = renderer.sharedMaterial;
-                Bounds world = renderer.bounds;
-                for (int i = 0; i < 8; i++)
+                foreach (var candidate in all)
                 {
-                    var corner = world.center + Vector3.Scale(world.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
-                    var point = cart.InverseTransformPoint(corner);
-                    if (!any) { local = new Bounds(point, Vector3.zero); any = true; } else local.Encapsulate(point);
+                    if (candidate == null || candidate.name != name || candidate.scene.IsValid()) continue;   // a prefab asset, not an object in the scene
+                    cachedPrefab = candidate;
+                    cachedName = wanted;
+                    Plugin.Log.LogInfo($"Cart radio model: \"{name}\"");
+                    return candidate;
                 }
             }
-            if (!any || baseMaterial == null) return null;
 
-            float size = Plugin.ModelSize.Value;
-            var scale = cart.lossyScale;
-            Vector3 inverse = new Vector3(1f / Mathf.Max(Mathf.Abs(scale.x), 0.0001f), 1f / Mathf.Max(Mathf.Abs(scale.y), 0.0001f), 1f / Mathf.Max(Mathf.Abs(scale.z), 0.0001f));
+            if (!warned) { warned = true; Plugin.Log.LogWarning("The game's radio model is not loaded right now, so the carts get no radio model. The radio still works."); }
+            return null;
+        }
+
+        internal static void Build(Radio radio)
+        {
+            if (Plugin.Model.Value == ModelSide.Off) return;
+            var prefab = FindPrefab();
+            if (prefab == null) return;
+
+            var cart = radio.transform;
+            var cartBounds = CartBounds(radio);
+            if (cartBounds == null) return;
+            Bounds local = cartBounds.Value;
 
             // the front of the cart is the end away from the handle
             Vector3 front = Vector3.forward;
@@ -397,67 +432,114 @@ namespace LiveRadio
                 default: outward = front; break;
             }
 
-            // flush against that wall, facing outward
+            var scale = cart.lossyScale;
+            Vector3 inverse = new Vector3(1f / Mathf.Max(Mathf.Abs(scale.x), 0.0001f), 1f / Mathf.Max(Mathf.Abs(scale.y), 0.0001f), 1f / Mathf.Max(Mathf.Abs(scale.z), 0.0001f));
             float reach = Mathf.Abs(outward.x) * local.extents.x + Mathf.Abs(outward.z) * local.extents.z;
-            float depth = (0.045f * size + 0.004f) * (Mathf.Abs(outward.x) * inverse.x + Mathf.Abs(outward.z) * inverse.z);
 
             var root = new GameObject("LiveRadioModel").transform;
             root.SetParent(cart, false);
-            root.localPosition = new Vector3(local.center.x, Mathf.Lerp(local.min.y, local.max.y, Plugin.ModelHeight.Value), local.center.z) + outward * (reach + depth);
+            root.localPosition = new Vector3(local.center.x, Mathf.Lerp(local.min.y, local.max.y, Plugin.ModelHeight.Value), local.center.z) + outward * (reach + 0.004f * (Mathf.Abs(outward.x) * inverse.x + Mathf.Abs(outward.z) * inverse.z));
             root.localRotation = Quaternion.LookRotation(outward, Vector3.up);
-            root.localScale = inverse * size;
+            root.localScale = inverse;
 
-            var body = new Color(0.17f, 0.19f, 0.23f);
-            var dark = new Color(0.05f, 0.05f, 0.06f);
-            var steel = new Color(0.72f, 0.75f, 0.8f);
+            var copy = DecorationCopy(prefab);
+            copy.transform.SetParent(root, false);
+            copy.SetActive(true);
 
-            // a compact boombox: body, two speakers, a display strip, a carry handle and a status light
-            Part(root, baseMaterial, PrimitiveType.Cube, new Vector3(0f, 0f, 0f), new Vector3(0.32f, 0.19f, 0.09f), Vector3.zero, body);
-            Part(root, baseMaterial, PrimitiveType.Cylinder, new Vector3(-0.078f, -0.012f, 0.047f), new Vector3(0.105f, 0.004f, 0.105f), new Vector3(90f, 0f, 0f), dark);
-            Part(root, baseMaterial, PrimitiveType.Cylinder, new Vector3(0.078f, -0.012f, 0.047f), new Vector3(0.105f, 0.004f, 0.105f), new Vector3(90f, 0f, 0f), dark);
-            Part(root, baseMaterial, PrimitiveType.Cube, new Vector3(0f, 0.062f, 0.047f), new Vector3(0.18f, 0.02f, 0.004f), Vector3.zero, steel);
-            Part(root, baseMaterial, PrimitiveType.Cube, new Vector3(0f, 0.112f, 0f), new Vector3(0.17f, 0.012f, 0.014f), Vector3.zero, steel);
-            Part(root, baseMaterial, PrimitiveType.Cube, new Vector3(-0.085f, 0.1f, 0f), new Vector3(0.012f, 0.03f, 0.014f), Vector3.zero, steel);
-            Part(root, baseMaterial, PrimitiveType.Cube, new Vector3(0.085f, 0.1f, 0f), new Vector3(0.012f, 0.03f, 0.014f), Vector3.zero, steel);
-            var lightPart = Part(root, baseMaterial, PrimitiveType.Sphere, new Vector3(0.12f, 0.062f, 0.049f), new Vector3(0.024f, 0.024f, 0.01f), Vector3.zero, Color.gray);
+            // turn it so the speakers face outward (+Z), size it, and put its back flat against the wall
+            var model = copy.transform;
+            Bounds b = Measure(copy, root);
+            bool depthIsX = b.size.x < b.size.z;
+            Vector3 axis = depthIsX ? Vector3.right : Vector3.forward;
+            Vector3 speakers = SpeakerCenter(copy, root, b.center);
+            float side = Vector3.Dot(speakers - b.center, axis);
+            Vector3 modelFront = axis * (side < -0.001f ? -1f : 1f);
+            model.localRotation = Quaternion.FromToRotation(modelFront, Vector3.forward);
 
-            return new RadioModel(lightPart.GetComponent<Renderer>().material);
+            b = Measure(copy, root);
+            float k = 0.42f * Plugin.ModelSize.Value / Mathf.Max(b.size.x, 0.0001f);
+            model.localScale *= k;
+
+            b = Measure(copy, root);
+            model.localPosition -= new Vector3(b.center.x, b.center.y, b.min.z);
         }
 
-        private static GameObject Part(Transform parent, Material baseMaterial, PrimitiveType type, Vector3 position, Vector3 size, Vector3 euler, Color color)
-        {
-            var part = GameObject.CreatePrimitive(type);
-            var collider = part.GetComponent<Collider>();
-            if (collider != null) UnityEngine.Object.Destroy(collider);   // decoration only: must not touch the cart's physics
-            part.transform.SetParent(parent, false);
-            part.transform.localPosition = position;
-            part.transform.localScale = size;
-            part.transform.localRotation = Quaternion.Euler(euler);
+        // ---- helpers ----
 
-            var material = new Material(baseMaterial);
-            Tint(material, color);
-            part.GetComponent<Renderer>().material = material;
-            return part;
-        }
-
-        private static void Tint(Material material, Color color)
+        private static Bounds? CartBounds(Radio radio)
         {
-            if (material.HasProperty("_Color")) material.SetColor("_Color", color);
-            if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", color);
-        }
-
-        internal void Show(RadioState state)
-        {
-            if (state == shown || light == null) return;
-            shown = state;
-            switch (state)
+            Bounds? result = null;
+            var cart = radio.transform;
+            foreach (var renderer in radio.GetComponentsInChildren<MeshRenderer>())
             {
-                case RadioState.Live: Tint(light, new Color(0.25f, 0.95f, 0.4f)); break;
-                case RadioState.Looking:
-                case RadioState.Connecting: Tint(light, new Color(1f, 0.72f, 0.2f)); break;
-                case RadioState.Problem: Tint(light, new Color(0.95f, 0.25f, 0.2f)); break;
-                default: Tint(light, new Color(0.3f, 0.32f, 0.36f)); break;
+                if (renderer.sharedMaterial == null) continue;
+                Bounds world = renderer.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = world.center + Vector3.Scale(world.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    var point = cart.InverseTransformPoint(corner);
+                    if (result == null) result = new Bounds(point, Vector3.zero); else { var r = result.Value; r.Encapsulate(point); result = r; }
+                }
             }
+            return result;
+        }
+
+        /// <summary>A copy of the prefab with everything but the drawing parts removed. Built inside an inactive holder so nothing starts running.</summary>
+        private static GameObject DecorationCopy(GameObject prefab)
+        {
+            var holder = new GameObject("LiveRadioHolder");
+            holder.SetActive(false);
+            var copy = UnityEngine.Object.Instantiate(prefab, holder.transform);
+            copy.name = "LiveRadioBoombox";
+
+            // scripts first (they may depend on the other parts), then physics, then everything that is not a mesh
+            foreach (var script in copy.GetComponentsInChildren<MonoBehaviour>(true)) if (script != null) UnityEngine.Object.DestroyImmediate(script);
+            foreach (var part in copy.GetComponentsInChildren<Joint>(true)) if (part != null) UnityEngine.Object.DestroyImmediate(part);
+            foreach (var part in copy.GetComponentsInChildren<Collider>(true)) if (part != null) UnityEngine.Object.DestroyImmediate(part);
+            foreach (var part in copy.GetComponentsInChildren<Component>(true))
+            {
+                if (part == null || part is Transform || part is MeshFilter || part is MeshRenderer) continue;
+                UnityEngine.Object.DestroyImmediate(part);
+            }
+
+            copy.transform.SetParent(null, false);
+            UnityEngine.Object.Destroy(holder);
+            copy.SetActive(false);
+            return copy;
+        }
+
+        /// <summary>The model's size in the root's space, from each mesh's own bounds.</summary>
+        private static Bounds Measure(GameObject copy, Transform space)
+        {
+            Bounds result = default;
+            bool any = false;
+            foreach (var filter in copy.GetComponentsInChildren<MeshFilter>())
+            {
+                if (filter.sharedMesh == null) continue;
+                var renderer = filter.GetComponent<Renderer>();
+                if (renderer == null || !renderer.enabled) continue;
+                Bounds mesh = filter.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = mesh.center + Vector3.Scale(mesh.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    var point = space.InverseTransformPoint(filter.transform.TransformPoint(corner));
+                    if (!any) { result = new Bounds(point, Vector3.zero); any = true; } else result.Encapsulate(point);
+                }
+            }
+            return result;
+        }
+
+        private static Vector3 SpeakerCenter(GameObject copy, Transform space, Vector3 fallback)
+        {
+            Vector3 sum = Vector3.zero;
+            int count = 0;
+            foreach (var filter in copy.GetComponentsInChildren<MeshFilter>())
+            {
+                if (filter.sharedMesh == null || filter.name.IndexOf("speaker", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                sum += space.InverseTransformPoint(filter.transform.TransformPoint(filter.sharedMesh.bounds.center));
+                count++;
+            }
+            return count > 0 ? sum / count : fallback;
         }
     }
 }

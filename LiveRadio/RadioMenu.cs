@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using MenuLib;
 using MenuLib.MonoBehaviors;
 using UnityEngine;
@@ -8,13 +9,20 @@ namespace LiveRadio
 {
     /// <summary>
     /// The radio page, built with MenuLib so it looks like the game's own menus. Open it by holding a cart and pressing the key,
-    /// or with the Radio button in the pause menu. It has the link box, saved stations, volume, and who the DJ is.
+    /// or with the Radio button in the pause menu. Top to bottom: what is playing and who the DJ is, the buttons to play or stop,
+    /// your volume, and your saved stations.
     /// </summary>
     internal static class RadioMenu
     {
+        // the page sits in the middle of the screen: MenuLib's left preset is x = -280 and its right preset x = 40, so the middle is -120
+        private static readonly Vector2 Center = new Vector2(-120f, 0f);
+        private const int DetailLines = 3;
+        private const int LineWidth = 30;
+
         private static REPOPopupPage page;
         private static Radio target;
-        private static REPOLabel statusLabel, infoLabel;
+        private static REPOLabel headLabel, stationLabel;
+        private static readonly REPOLabel[] detailLabels = new REPOLabel[DetailLines];
         private static bool removeMode;
         private static bool opening;
 
@@ -55,7 +63,8 @@ namespace LiveRadio
         {
             if (target == null) return;
 
-            page = MenuAPI.CreateREPOPopupPage("Live Radio", REPOPopupPage.PresetSide.Left, false, true, 1.5f);
+            page = MenuAPI.CreateREPOPopupPage("Live Radio", false, true, 1.2f, Center);
+            page.pageDimmerOpacity = 0.92f;                 // hides the pause menu behind the page
             page.scrollView.scrollSpeed = 3f;
             page.maskPadding = page.maskPadding with { top = 35 };
             Fill(page, target);
@@ -63,37 +72,61 @@ namespace LiveRadio
             Plugin.Instance.StartCoroutine(Refresh(page));
         }
 
+        // ---- building the page ----
+
         private static void Fill(REPOPopupPage p, Radio radio)
         {
-            p.AddElementToScrollView(s => { statusLabel = MenuAPI.CreateREPOLabel("", s); return statusLabel.rectTransform; });
-            p.AddElementToScrollView(s => { infoLabel = MenuAPI.CreateREPOLabel("", s); return infoLabel.rectTransform; });
+            // now playing
+            AddLabel(p, 30f, l => headLabel = l);
+            AddLabel(p, 24f, l => stationLabel = l);
+            for (int i = 0; i < DetailLines; i++) { int slot = i; AddLabel(p, 19f, l => detailLabels[slot] = l); }
+            AddSpace(p, 10f);
 
+            // what to play
             AddButton(p, "Paste a link...", AskForLink);
             AddButton(p, "Play the link in my clipboard", () => radio.RequestPlay(GUIUtility.systemCopyBuffer, null));
             AddButton(p, "Stop the radio", radio.RequestStop);
             AddButton(p, "Let someone else DJ", radio.RequestRelease);
+            AddSpace(p, 10f);
 
+            // sound
             p.AddElementToScrollView(s => MenuAPI.CreateREPOSlider("Volume", "Only you hear this", (int v) => Plugin.Volume.Value = v, s, min: 0, max: 10, defaultValue: Plugin.Volume.Value, prefix: "", postfix: "/10").rectTransform);
             p.AddElementToScrollView(s => MenuAPI.CreateREPOToggle("Mute for me", (bool on) => Radio.Muted = on, s, defaultValue: Radio.Muted).rectTransform);
+            AddSpace(p, 10f);
 
-            p.AddElementToScrollView(s => MenuAPI.CreateREPOLabel("- Saved stations -", s).rectTransform);
+            // saved stations
+            AddLabel(p, 20f, l => l.labelTMP.text = "<color=#9AA3B5>SAVED STATIONS</color>");
             foreach (var station in StationBook.Items.ToArray())
             {
                 var chosen = station;
-                AddButton(p, removeMode ? "Remove: " + chosen.name : chosen.name, () =>
+                string name = Radio.Shorten(chosen.name, 28);
+                AddButton(p, removeMode ? "Remove: " + name : name, () =>
                 {
                     if (removeMode) { StationBook.Remove(chosen); Rebuild(); }
                     else radio.RequestPlay(chosen.url, chosen.name);
                 });
             }
+            if (StationBook.Items.Count == 0) AddLabel(p, 19f, l => l.labelTMP.text = "<color=#9AA3B5>None yet. Paste a link, then save it.</color>");
 
+            AddSpace(p, 6f);
             if (radio.IsOn && !StationBook.Has(radio.Url))
                 AddButton(p, "Save this station for me", () => { StationBook.Add(radio.Title, radio.Url); Rebuild(); });
             if (radio.IsOn)
                 AddButton(p, "Copy the link", () => GUIUtility.systemCopyBuffer = radio.Url);
-
             p.AddElementToScrollView(s => MenuAPI.CreateREPOToggle("Remove saved stations", (bool on) => { removeMode = on; Rebuild(); }, s, defaultValue: removeMode).rectTransform);
         }
+
+        private static void AddLabel(REPOPopupPage p, float size, Action<REPOLabel> keep) =>
+            p.AddElementToScrollView(s =>
+            {
+                var label = MenuAPI.CreateREPOLabel("", s);
+                label.labelTMP.fontSize = size;
+                keep(label);
+                return label.rectTransform;
+            });
+
+        private static void AddSpace(REPOPopupPage p, float height) =>
+            p.AddElementToScrollView(s => MenuAPI.CreateREPOSpacer(s, size: new Vector2(0f, height)).rectTransform);
 
         private static void AddButton(REPOPopupPage p, string text, Action click) =>
             p.AddElementToScrollView(s => MenuAPI.CreateREPOButton(text, click, s).rectTransform);
@@ -120,13 +153,18 @@ namespace LiveRadio
             Show();
         }
 
-        // keep the status lines current while the page is open
+        // keep the lines at the top current while the page is open
         private static IEnumerator Refresh(REPOPopupPage mine)
         {
             while (mine != null && target != null)
             {
-                if (statusLabel != null) statusLabel.labelTMP.text = target.StatusLine();
-                if (infoLabel != null) infoLabel.labelTMP.text = target.InfoLine();
+                if (headLabel != null) headLabel.labelTMP.text = target.Headline();
+                if (stationLabel != null) stationLabel.labelTMP.text = target.StationName();
+
+                List<string> lines = Radio.Wrap(target.Detail(), LineWidth);
+                for (int i = 0; i < DetailLines; i++)
+                    if (detailLabels[i] != null) detailLabels[i].labelTMP.text = i < lines.Count ? "<color=#C9CEDA>" + lines[i] + "</color>" : "";
+
                 yield return new WaitForSecondsRealtime(0.4f);
             }
         }

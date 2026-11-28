@@ -19,6 +19,7 @@ mkdir -p "$PLUGINS" "$INFO"
 
 cp build/LiveRadio.dll "$PLUGINS/LiveRadio.dll"
 cp manifest.json icon.png README.md CHANGELOG.md "$INFO/"
+cp LiveRadio/NLayer/LICENSE.txt "$PLUGINS/LICENSE-NLayer.txt"
 printf '{"version": "%s", "dependencies": ["BepInEx-BepInExPack-5.4.2305", "REPOModding-MenuLib-2.6.3"]}\n' "$VERSION" > "$INFO/metalport.json"
 
 echo "Installed $PACKAGE $VERSION into profile '$PROFILE_NAME'."

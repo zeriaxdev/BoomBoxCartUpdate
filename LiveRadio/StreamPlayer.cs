@@ -10,7 +10,8 @@ namespace LiveRadio
 
     /// <summary>
     /// Plays an internet radio link on this machine only. Every player's game opens the same link, so a live stream needs no clock sync.
-    /// Understands direct MP3 / Ogg streams and .m3u / .pls playlists. The game's Unity cannot decode AAC or HLS (.m3u8); those are reported.
+    /// Understands direct MP3 streams and .m3u / .pls playlists. The bytes are collected by a UnityWebRequest and decoded to sound by a
+    /// built-in MP3 decoder (NLayer), because Unity's own audio loader cannot play endless live streams. AAC, Ogg and HLS (.m3u8) are reported.
     /// </summary>
     public class StreamPlayer : MonoBehaviour
     {
@@ -21,12 +22,35 @@ namespace LiveRadio
 
         private Coroutine run;
         private UnityWebRequest request;
+        private Mp3Pump pump;
+
+        /// <summary>Hands everything the server sends to the decoder as it arrives, so an endless stream is fine.</summary>
+        private sealed class Receiver : DownloadHandlerScript
+        {
+            private readonly ByteQueue queue;
+            public long Total;
+
+            public Receiver(ByteQueue queue) : base(new byte[32768]) { this.queue = queue; }
+
+            protected override bool ReceiveData(byte[] data, int dataLength)
+            {
+                if (data == null || dataLength < 1) return false;
+                queue.Add(data, dataLength);
+                Total += dataLength;
+                return true;
+            }
+
+            protected override void CompleteContent() => queue.Finish();
+            protected override byte[] GetData() => null;
+        }
+
+        private Receiver receiver;
 
         private void Awake()
         {
             Source = gameObject.AddComponent<AudioSource>();
             Source.playOnAwake = false;
-            Source.loop = false;
+            Source.loop = true;                // the live clip is a rolling window that the decoder keeps filling
             Source.spatialBlend = 1f;
             Source.dopplerLevel = 0f;
             Source.spread = 60f;
@@ -67,6 +91,8 @@ namespace LiveRadio
                 try { request.Abort(); request.Dispose(); } catch { /* already gone */ }
                 request = null;
             }
+            if (pump != null) { pump.Dispose(); pump = null; }
+            receiver = null;
             if (Source != null)
             {
                 Source.Stop();
@@ -82,6 +108,8 @@ namespace LiveRadio
             Message = message;
         }
 
+        private static void Note(string text) => Plugin.Log.LogInfo("Radio: " + text);
+
         // ---- the work: look up the link, connect, play, reconnect when the stream drops ----
 
         private IEnumerator Run(string input)
@@ -92,81 +120,107 @@ namespace LiveRadio
                 Set(RadioState.Looking, "Looking up the stream...");
                 string stream = null, problem = null;
                 yield return Resolve(input, 0, s => stream = s, e => problem = e);
-                if (stream == null) { Set(RadioState.Problem, problem ?? "Could not read that link."); yield break; }
+                if (stream == null) { Note("could not read the link: " + problem); Set(RadioState.Problem, problem ?? "Could not read that link."); yield break; }
 
                 Set(RadioState.Connecting, "Connecting...");
                 string attempt = stream;
                 bool triedHttps = false, wasLive = false;
-                string error = null;
+                problem = null;
 
                 while (true)
                 {
                     Release();
-                    request = UnityWebRequestMultimedia.GetAudioClip(attempt, IsOgg(attempt) ? AudioType.OGGVORBIS : AudioType.MPEG);
-                    var handler = (DownloadHandlerAudioClip)request.downloadHandler;
-                    handler.streamAudio = true;
+                    Note("connecting to " + attempt);
+
+                    var queue = new ByteQueue();
+                    pump = new Mp3Pump(queue);
+                    receiver = new Receiver(queue);
+                    request = new UnityWebRequest(attempt, UnityWebRequest.kHttpVerbGET, receiver, null);
+                    request.SetRequestHeader("User-Agent", "LiveRadio/" + Plugin.Version + " (Unity)");
                     request.SendWebRequest();
 
                     float started = Time.realtimeSinceStartup, lastMove = started;
-                    ulong lastBytes = 0;
-                    bool playing = false;
+                    long lastBytes = 0;
+                    bool playing = false, headersSeen = false;
+                    problem = null;
 
                     while (!request.isDone)
                     {
-                        ulong bytes = request.downloadedBytes;
-                        if (bytes != lastBytes) { lastBytes = bytes; lastMove = Time.realtimeSinceStartup; }
+                        long bytes = receiver.Total;
+                        float now = Time.realtimeSinceStartup;
+                        if (bytes != lastBytes) { lastBytes = bytes; lastMove = now; }
 
-                        if (!playing && bytes > 40000 && handler.audioClip != null)
+                        if (!headersSeen && request.responseCode != 0)
                         {
-                            Source.clip = handler.audioClip;
+                            headersSeen = true;
+                            string type = (request.GetResponseHeader("Content-Type") ?? "").ToLowerInvariant();
+                            Note($"answered HTTP {request.responseCode}, {type}");
+                            if (request.responseCode >= 400) { problem = $"The station answered with an error ({request.responseCode})."; break; }
+                            if (type.Contains("aac") || type.Contains("mp4") || type.Contains("mpegurl") && type.Contains("apple")) { problem = "That stream is AAC or HLS, which this radio cannot play. Look for an MP3 stream."; break; }
+                            if (type.Contains("ogg")) { problem = "Ogg streams are not supported yet. Look for an MP3 stream."; break; }
+                        }
+
+                        if (!playing && pump.Error != null)
+                        {
+                            Note("decoder: " + pump.Error);
+                            problem = "That does not look like an MP3 stream, so it cannot be played.";
+                            break;
+                        }
+
+                        if (!playing && pump.SampleRate > 0 && pump.Buffered >= pump.SampleRate * pump.Channels * 1.5f)
+                        {
+                            var live = pump;
+                            var clip = AudioClip.Create("LiveRadio", live.SampleRate * 60, live.Channels, live.SampleRate, true, data => live.Read(data));
+                            Source.clip = clip;
+                            Source.loop = true;
                             Source.Play();
                             playing = true;
                             wasLive = true;
                             Set(RadioState.Live, "Live");
+                            Note($"playing: {live.SampleRate} Hz, {live.Channels} channels");
                         }
-                        else if (!playing && Time.realtimeSinceStartup - started > 20f) { request.Abort(); break; }       // never started
-                        else if (playing && Time.realtimeSinceStartup - lastMove > 15f) { request.Abort(); break; }       // stalled
+                        else if (!playing && now - started > 20f) { problem = $"No sound after 20 seconds (received {bytes} bytes)."; break; }
+                        else if (playing && now - lastMove > 15f) { Note("no data for 15 s"); break; }
+                        else if (playing && pump.Ended) { Note("decoder ended: " + pump.Error); break; }
+
                         yield return null;
                     }
 
-                    error = request.result == UnityWebRequest.Result.Success ? null : request.error;
-                    if (!playing && !triedHttps && attempt.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                    if (!playing && problem == null && !triedHttps && attempt.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
                     {
                         // many stations answer on https too; the game may not allow plain http
                         attempt = "https://" + attempt.Substring(7);
                         triedHttps = true;
                         continue;
                     }
+
+                    if (!playing && problem == null && !string.IsNullOrEmpty(request.error)) problem = "Could not connect: " + request.error;
                     if (playing) drops++;
                     break;
                 }
 
                 if (wasLive && drops <= 5)
                 {
+                    Release();
                     Set(RadioState.Connecting, "Stream dropped, reconnecting...");
                     yield return new WaitForSecondsRealtime(Mathf.Min(2f * drops, 8f));
                     continue;
                 }
 
-                Set(RadioState.Problem, wasLive ? "The stream keeps dropping." : ExplainFailure(error));
+                Release();
+                Note("giving up: " + (problem ?? "unknown"));
+                Set(RadioState.Problem, wasLive ? "The stream keeps dropping." : (problem ?? "Could not play that link."));
                 yield break;
             }
-        }
-
-        private static string ExplainFailure(string error)
-        {
-            if (string.IsNullOrEmpty(error)) return "Could not play it. The stream may be AAC or HLS, which the game cannot decode.";
-            if (error.IndexOf("nsecure", StringComparison.OrdinalIgnoreCase) >= 0) return "The game blocks plain http links. Try the https version of the link.";
-            return "Could not play it: " + error + " (the stream may be AAC or HLS, which the game cannot decode).";
         }
 
         // ---- reading a link: direct stream, .m3u or .pls ----
 
         private static string PathOf(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsolutePath.ToLowerInvariant() : url.ToLowerInvariant();
-        private static bool IsOgg(string url) { var p = PathOf(url); return p.EndsWith(".ogg") || p.EndsWith(".oga"); }
         private static bool IsPlaylist(string path) => path.EndsWith(".m3u") || path.EndsWith(".pls");
         private static bool IsUnsupported(string path) =>
-            path.EndsWith(".aac") || path.EndsWith("-aac") || path.EndsWith("/aac") || path.EndsWith(".m4a") || path.EndsWith(".mp4") || path.EndsWith(".opus") || path.EndsWith(".flac") || path.EndsWith(".wma");
+            path.EndsWith(".aac") || path.EndsWith("-aac") || path.EndsWith("/aac") || path.EndsWith(".m4a") || path.EndsWith(".mp4") || path.EndsWith(".opus") ||
+            path.EndsWith(".flac") || path.EndsWith(".wma") || path.EndsWith(".ogg") || path.EndsWith(".oga");
 
         private IEnumerator Resolve(string url, int depth, Action<string> done, Action<string> fail)
         {
@@ -174,7 +228,7 @@ namespace LiveRadio
             if (path.EndsWith(".m3u8")) { fail("HLS (.m3u8) streams are not supported. Look for an MP3 stream or a .m3u / .pls link."); yield break; }
             if (!IsPlaylist(path))
             {
-                if (IsUnsupported(path)) { fail("That stream is AAC or another format the game cannot play. Use an MP3 or Ogg stream."); yield break; }
+                if (IsUnsupported(path)) { fail("That stream is AAC, Ogg or another format this radio cannot play. Use an MP3 stream."); yield break; }
                 done(url);
                 yield break;
             }
@@ -198,7 +252,7 @@ namespace LiveRadio
                     pick = entry;
                     break;
                 }
-                if (pick == null) { fail(sawUnsupported ? "That playlist only has AAC or HLS streams, which the game cannot play." : "That playlist is empty."); yield break; }
+                if (pick == null) { fail(sawUnsupported ? "That playlist only has AAC, Ogg or HLS streams, which this radio cannot play." : "That playlist is empty."); yield break; }
 
                 if (IsPlaylist(PathOf(pick))) yield return Resolve(pick, depth + 1, done, fail);
                 else done(pick);

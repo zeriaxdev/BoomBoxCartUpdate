@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+- Live stations now play: the radio collects the stream itself and decodes MP3 with NLayer, instead of relying on the game's audio loader, which cannot play endless live streams. Checked on the real bytes of an MP3 station outside the game; not yet heard in the game.
+- The cart radio is now the game's own boombox, on the front of the cart; `RadioModel` and `RadioSize` settings. The block model and its light are gone.
+- The radio page opens in the centre, hides the pause menu behind it, and uses short lines so nothing is cut off.
+- Ogg streams are not supported for now (MP3 only).
+
 ## 0.1.0
 First version, a rework of BoomboxCartUpgrade 1.3.5 (MIT) into a live radio.
 - Play MP3 and Ogg streams and `.m3u` / `.pls` playlists straight from the internet; no yt-dlp or ffmpeg, so it runs on macOS.

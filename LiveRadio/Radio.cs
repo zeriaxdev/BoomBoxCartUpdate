@@ -480,6 +480,8 @@ namespace LiveRadio
 
             b = Measure(copy, root);
             model.localPosition -= new Vector3(b.center.x, b.center.y, b.min.z);
+
+            Plugin.Log.LogInfo($"Cart radio placed: front {front}, outward {outward}, at {root.localPosition:0.00} (cart local), model size {b.size:0.00}");
         }
 
         // ---- helpers ----
@@ -490,8 +492,13 @@ namespace LiveRadio
             var cart = radio.transform;
             foreach (var renderer in radio.GetComponentsInChildren<MeshRenderer>())
             {
-                if (renderer.sharedMaterial == null) continue;
+                // only what is really drawn counts: hidden parts and shadow-only parts would pull the middle of the cart somewhere else
+                if (renderer.sharedMaterial == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+                if (renderer.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly) continue;
+
                 Bounds world = renderer.bounds;
+                Vector3 size = world.size;
+                Plugin.Log.LogInfo($"Cart part \"{renderer.name}\": centre {cart.InverseTransformPoint(world.center):0.00}, size {size:0.00}");
                 for (int i = 0; i < 8; i++)
                 {
                     var corner = world.center + Vector3.Scale(world.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
@@ -499,6 +506,7 @@ namespace LiveRadio
                     if (result == null) result = new Bounds(point, Vector3.zero); else { var r = result.Value; r.Encapsulate(point); result = r; }
                 }
             }
+            if (result != null) Plugin.Log.LogInfo($"Cart bounds: centre {result.Value.center:0.00}, size {result.Value.size:0.00}");
             return result;
         }
 

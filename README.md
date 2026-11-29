@@ -30,11 +30,12 @@ Everyone can press **Save this station for me** on what is playing, so good link
 
 ## What links work
 
-- **MP3 streams**, for example `https://stream.radioparadise.com/mp3-128` or `https://stream.radiohelsinki.fi/`. Most stations offer an MP3 stream.
-- **`.m3u` and `.pls` playlists**: the first playable stream inside is used, and AAC and Ogg entries are skipped.
-- **Not supported:** AAC streams, Ogg streams and HLS (`.m3u8`). The radio tells you when a link is one of those.
+- **MP3 streams**, for example `https://stream.radioparadise.com/mp3-128` or `https://stream.radiohelsinki.fi/`.
+- **HLS streams (`.m3u8`)**, for example Yle's `https://yleradiolive5.akamaized.net/hls/live/20000872/yleklassinen/master.m3u8`. The radio reads the playlist, picks the 128 kbps audio version and plays the chunks one after another. This works for the common kind (MPEG transport stream chunks with AAC or MP3 audio).
+- **`.m3u` and `.pls` playlists**: the first playable stream inside is used.
+- **Not supported:** a bare AAC stream (not inside HLS), Ogg streams, encrypted HLS, and HLS with MP4 chunks (`.m4s`). The radio tells you when a link is one of those.
 - The game does not allow plain `http://` links, so an `http://` link is tried as `https://` first. Stations that only offer plain http cannot be played.
-- The radio decodes MP3 itself (NLayer), because the game's own audio loader cannot play endless live streams.
+- MP3 is decoded by [NLayer](https://github.com/naudio/NLayer) and AAC by [SharpJaad](https://github.com/jimm98y/SharpJaad), both built into the mod, because the game's own audio loader cannot play live streams. Song titles and cover pictures need the station to send them; HLS streams usually do not.
 
 ## Settings
 
@@ -53,6 +54,6 @@ BepInExPack and **MenuLib** (the game-style menu library, also used by REPOConfi
 
 ## Credits
 
-Based on [BoomboxCartUpgrade](https://github.com/Doppelclick/BoomBoxCartUpdate) by Doppelclick, MIT licensed: the idea, the cart attachment and the player check come from there. The song downloader, queue and visuals were replaced by live-stream playback, the DJ rules and a MenuLib page. MP3 decoding uses [NLayer](https://github.com/naudio/NLayer) (MIT, copyright 2018 Mark Heath, Andrew Ward and contributors), bundled as source; its license is in `LICENSE-NLayer.txt`. Source: [zeriaxdev/BoomBoxCartUpdate](https://github.com/zeriaxdev/BoomBoxCartUpdate), branch `radio-streams`.
+Based on [BoomboxCartUpgrade](https://github.com/Doppelclick/BoomBoxCartUpdate) by Doppelclick, MIT licensed: the idea, the cart attachment and the player check come from there. The song downloader, queue and visuals were replaced by live-stream playback, the DJ rules and a MenuLib page. MP3 decoding uses [NLayer](https://github.com/naudio/NLayer) (MIT, copyright 2018 Mark Heath, Andrew Ward and contributors) and AAC decoding uses [SharpJaad](https://github.com/jimm98y/SharpJaad) (MIT, copyright 2023 Lukas Volf, a C# port of the JAAD decoder), both bundled as source; their licenses are in `LICENSE-NLayer.txt` and `LICENSE-SharpJaad.txt`. Source: [zeriaxdev/BoomBoxCartUpdate](https://github.com/zeriaxdev/BoomBoxCartUpdate), branch `radio-streams`.
 
 This mod is not affiliated with the game's developers.

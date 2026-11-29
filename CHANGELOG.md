@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.6
+- HLS (`.m3u8`) streams now play: the radio reads the master and media playlists, picks a 128 kbps audio-only version, downloads the chunks one after another (about 14 seconds ahead at most), takes the audio out of the MPEG transport stream and decodes AAC (SharpJaad) or MP3. Checked outside the game on the real Yle Klassinen stream: 24.0 s of sound from 24.0 s of chunks, 48 kHz stereo.
+- Not supported yet: encrypted HLS and HLS with MP4 chunks.
+
+## 0.1.5
+- The cart radio now ignores hidden and shadow-only parts when it measures the cart, and the log lists every part it measured and where the radio was placed (lines starting with "Cart part", "Cart bounds" and "Cart radio placed"), to find out why it can end up in the wrong place.
+
 ## 0.1.4
 - The now-playing notice is redrawn like a game toast: a square cover picture (or the spinning record) on the left, the song in big letters and the artist under it ("Artist - Song" is split; a title without a dash shows the station name instead). Names that are too long scroll sideways.
 - Its texts are copies of texts the game's own HUD draws, so the font, material and screen effects are the HUD's. This is meant to fix the missing text seen in 0.1.2.

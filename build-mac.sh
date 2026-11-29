@@ -34,5 +34,6 @@ VERSION=$(sed -n 's/.*"version_number": *"\([^"]*\)".*/\1/p' manifest.json)
 rm -f "dist/LiveRadio-$VERSION.zip"
 mkdir -p dist
 cp LiveRadio/NLayer/LICENSE.txt build/LICENSE-NLayer.txt
-zip -q -j "dist/LiveRadio-$VERSION.zip" manifest.json icon.png README.md CHANGELOG.md LICENSE.txt build/LICENSE-NLayer.txt build/LiveRadio.dll
+cp LiveRadio/SharpJaad/LICENSE.txt build/LICENSE-SharpJaad.txt
+zip -q -j "dist/LiveRadio-$VERSION.zip" manifest.json icon.png README.md CHANGELOG.md LICENSE.txt build/LICENSE-NLayer.txt build/LICENSE-SharpJaad.txt build/LiveRadio.dll
 echo "packaged dist/LiveRadio-$VERSION.zip"

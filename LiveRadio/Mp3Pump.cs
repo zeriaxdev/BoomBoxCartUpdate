@@ -158,7 +158,7 @@ namespace LiveRadio
     /// Decodes an MP3 stream on a background thread into a ring of sound samples that the audio thread reads.
     /// No Unity types here, so it can be tested on its own.
     /// </summary>
-    internal sealed class Mp3Pump : IDisposable
+    internal sealed class Mp3Pump : IPcmSource
     {
         private readonly ByteQueue input;
         private readonly Thread worker;
@@ -167,10 +167,14 @@ namespace LiveRadio
         private int head, count;
         private volatile bool stop;
 
-        public volatile int SampleRate;
-        public volatile int Channels;
-        public volatile string Error;
-        public volatile bool Ended;
+        private volatile int rateOut, channelsOut;
+        private volatile string errorOut;
+        private volatile bool endedOut;
+
+        public int SampleRate => rateOut;
+        public int Channels => channelsOut;
+        public string Error => errorOut;
+        public bool Ended => endedOut;
 
         public Mp3Pump(ByteQueue input)
         {
@@ -191,8 +195,8 @@ namespace LiveRadio
                     int rate = file.SampleRate, channels = file.Channels;
                     if (rate <= 0 || channels <= 0) throw new InvalidDataException("no audio format found");
                     lock (gate) ring = new float[rate * channels * 4];
-                    SampleRate = rate;
-                    Channels = channels;
+                    rateOut = rate;
+                    channelsOut = channels;
 
                     var block = new float[1152 * channels];
                     while (!stop)
@@ -203,8 +207,8 @@ namespace LiveRadio
                     }
                 }
             }
-            catch (Exception e) { if (!stop) Error = e.GetType().Name + ": " + e.Message; }
-            finally { Ended = true; }
+            catch (Exception e) { if (!stop) errorOut = e.GetType().Name + ": " + e.Message; }
+            finally { endedOut = true; }
         }
 
         private void Push(float[] data, int n)

@@ -28,7 +28,7 @@ namespace LiveRadio
     {
         public const string Guid = "zeriaxdev.LiveRadio";
         public const string Name = "Live Radio";
-        public const string Version = "0.1.1";
+        public const string Version = "0.1.2";
 
         internal static Plugin Instance;
         internal static ManualLogSource Log;
@@ -41,6 +41,9 @@ namespace LiveRadio
         internal static ConfigEntry<ModelSide> Model;
         internal static ConfigEntry<float> ModelHeight, ModelSize;
         internal static ConfigEntry<string> ModelName;
+        internal static ConfigEntry<bool> NowPlayingNotice, ShowCover;
+        internal static ConfigEntry<ToastPosition> NoticePosition;
+        internal static ConfigEntry<float> NoticeSeconds;
 
         private void Awake()
         {
@@ -61,6 +64,11 @@ namespace LiveRadio
             ModelHeight = Config.Bind("Look", "RadioHeight", 0.5f, new ConfigDescription("How high on the cart the radio sits: 0 low, 1 high.", new AcceptableValueRange<float>(0f, 1f)));
             ModelSize = Config.Bind("Look", "RadioSize", 1f, new ConfigDescription("Size of the cart radio, 1 is a normal boombox.", new AcceptableValueRange<float>(0.4f, 2f)));
             ModelName = Config.Bind("Look", "RadioModel", "Valuable Museum Boombox", "Which of the game's own radios to show: Valuable Museum Boombox, Valuable Radio, Valuable Manor Radio or Shop Radio. Needs a new level to change.");
+
+            NowPlayingNotice = Config.Bind("Notice", "NowPlayingNotice", true, "Show a small notice on screen when a new song starts. Only works for stations that send song titles.");
+            NoticePosition = Config.Bind("Notice", "NoticePosition", ToastPosition.TopLeft, "Where the notice appears: TopLeft (under your health and stamina), TopRight, TopCenter or BottomLeft.");
+            NoticeSeconds = Config.Bind("Notice", "NoticeSeconds", 6f, new ConfigDescription("How long the notice stays on screen, in seconds.", new AcceptableValueRange<float>(2f, 15f)));
+            ShowCover = Config.Bind("Notice", "ShowCoverPicture", true, "Show the cover picture when the station gives a link to one. The picture is loaded from the address the station supplies. Off shows only the spinning disc.");
 
             StationBook.Load();
             new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);

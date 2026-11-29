@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+- A "now playing" notice when a new song starts: spinning record or the station's cover picture, artist and title, only for a radio you can hear and only on a new song. The current song shows on the radio page too. Settings under `Notice`.
+- Song titles come from the station's own metadata (ICY), which is now removed from the audio before decoding. Checked on real Radio Paradise audio outside the game.
+
 ## 0.1.1
 - Live stations now play: the radio collects the stream itself and decodes MP3 with NLayer, instead of relying on the game's audio loader, which cannot play endless live streams. Checked on the real bytes of an MP3 station outside the game; not yet heard in the game.
 - The cart radio is now the game's own boombox, on the front of the cart; `RadioModel` and `RadioSize` settings. The block model and its light are gone.

@@ -20,27 +20,41 @@ namespace LiveRadio
         public string Message { get; private set; } = "";
         public string Url { get; private set; } = "";
 
+        /// <summary>The song now playing, when the station sends titles; empty otherwise.</summary>
+        public string Track { get; private set; } = "";
+        public string CoverUrl { get; private set; } = "";
+
+        /// <summary>Raised on the main thread when the station announces a new song: title and cover picture link (may be empty).</summary>
+        public event Action<string, string> TrackChanged;
+
         private Coroutine run;
         private UnityWebRequest request;
         private Mp3Pump pump;
 
-        /// <summary>Hands everything the server sends to the decoder as it arrives, so an endless stream is fine.</summary>
+        /// <summary>Hands the audio the server sends to the decoder as it arrives, so an endless stream is fine. Song titles go to the filter.</summary>
         private sealed class Receiver : DownloadHandlerScript
         {
-            private readonly ByteQueue queue;
+            private readonly IcyFilter filter;
+            private bool metaChecked;
+            public UnityWebRequest Owner;
             public long Total;
 
-            public Receiver(ByteQueue queue) : base(new byte[32768]) { this.queue = queue; }
+            public Receiver(IcyFilter filter) : base(new byte[32768]) { this.filter = filter; }
 
             protected override bool ReceiveData(byte[] data, int dataLength)
             {
                 if (data == null || dataLength < 1) return false;
-                queue.Add(data, dataLength);
+                if (!metaChecked && Owner != null)
+                {
+                    metaChecked = true;   // the headers are in by the time the first bytes arrive
+                    if (int.TryParse(Owner.GetResponseHeader("icy-metaint"), out int every) && every > 0) filter.SetMetaInt(every);
+                }
+                filter.Feed(data, dataLength);
                 Total += dataLength;
                 return true;
             }
 
-            protected override void CompleteContent() => queue.Finish();
+            protected override void CompleteContent() { }
             protected override byte[] GetData() => null;
         }
 
@@ -79,6 +93,8 @@ namespace LiveRadio
             run = null;
             Release();
             Url = "";
+            Track = "";
+            CoverUrl = "";
             Set(RadioState.Idle, "");
         }
 
@@ -134,9 +150,18 @@ namespace LiveRadio
 
                     var queue = new ByteQueue();
                     pump = new Mp3Pump(queue);
-                    receiver = new Receiver(queue);
+                    var filter = new IcyFilter(queue, (title, cover) =>
+                    {
+                        Track = title;
+                        CoverUrl = cover;
+                        Note("now playing: " + title);
+                        TrackChanged?.Invoke(title, cover);
+                    });
+                    receiver = new Receiver(filter);
                     request = new UnityWebRequest(attempt, UnityWebRequest.kHttpVerbGET, receiver, null);
+                    receiver.Owner = request;
                     request.SetRequestHeader("User-Agent", "LiveRadio/" + Plugin.Version + " (Unity)");
+                    request.SetRequestHeader("Icy-MetaData", "1");    // ask the station to mix its song titles into the stream
                     request.SendWebRequest();
 
                     float started = Time.realtimeSinceStartup, lastMove = started;

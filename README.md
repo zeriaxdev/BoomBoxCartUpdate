@@ -10,6 +10,12 @@ Put an internet radio on your cart. Paste a stream, `.m3u` or `.pls` link, and e
 
 The radio page also has **Stop the radio**, **Let someone else DJ**, a **Volume** slider (only you hear that), **Mute for me** (or press **F7**), **Save this station for me**, **Copy the link**, and a switch to remove saved stations.
 
+## Now playing
+
+When a new song starts on a station that sends song titles, a small notice slides in under your health and stamina: a spinning record (or the cover picture, when the station gives a link to one) with the artist and title. It shows only for a radio you can actually hear, only when the song changes, and fades after a few seconds. The current song is also on the radio page. Some stations, such as Radio Paradise, send titles and covers; others send none, and then nothing appears.
+
+Settings under `Notice`: on or off, position (TopLeft, TopRight, TopCenter, BottomLeft), seconds, and whether to show the cover picture. The picture is loaded from the address the station supplies, so that image server sees your IP address; turn `ShowCoverPicture` off to keep only the spinning disc.
+
 ## Who changes the station
 
 `Sharing > WhoCanChangeTheLink` (the host's setting counts):

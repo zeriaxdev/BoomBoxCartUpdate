@@ -121,6 +121,7 @@ namespace LiveRadio
         internal bool IsDj => Dj >= 0 && Dj == RadioNet.LocalActor;
 
         internal StreamPlayer Player;
+        private string lastTrack = "";
 
         private void Awake()
         {
@@ -128,6 +129,7 @@ namespace LiveRadio
             var audio = new GameObject("LiveRadioAudio");
             audio.transform.SetParent(transform, false);
             Player = audio.AddComponent<StreamPlayer>();
+            Player.TrackChanged += OnTrack;
             try { RadioModel.Build(this); }
             catch (Exception e) { Plugin.Log.LogWarning("Could not add the radio model to the cart: " + e.Message); }   // the radio works without it
         }
@@ -141,6 +143,18 @@ namespace LiveRadio
         }
 
         private void OnDestroy() => All.Remove(this);
+
+        /// <summary>A new song: tell the player, but only if they can actually hear this radio, and not twice for one song.</summary>
+        private void OnTrack(string title, string cover)
+        {
+            if (title == lastTrack) return;   // a reconnect repeats the title
+            lastTrack = title;
+            if (!Plugin.NowPlayingNotice.Value || Muted || Plugin.Volume.Value <= 0) return;
+
+            Vector3 here = Camera.main != null ? Camera.main.transform.position : transform.position;
+            if ((transform.position - here).sqrMagnitude > Plugin.Range.Value * Plugin.Range.Value) return;   // too far away to hear it
+            NowPlaying.Show(title, cover);
+        }
 
         private void Update()
         {
@@ -185,6 +199,9 @@ namespace LiveRadio
                 default: return "";
             }
         }
+
+        /// <summary>The song now playing, when the station sends titles.</summary>
+        internal string TrackLine() => IsOn && Player.Track.Length > 0 ? Shorten(Player.Track, 34) : "";
 
         internal string StationName() => IsOn ? Shorten(Title, 26) : "Pick a station below";
 
@@ -333,6 +350,7 @@ namespace LiveRadio
 
             if (changed)
             {
+                lastTrack = "";
                 if (url.Length == 0) Player.Stop();
                 else Player.Play(url);
             }

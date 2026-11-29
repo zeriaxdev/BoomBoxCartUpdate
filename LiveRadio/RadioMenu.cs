@@ -21,7 +21,7 @@ namespace LiveRadio
 
         private static REPOPopupPage page;
         private static Radio target;
-        private static REPOLabel headLabel, stationLabel;
+        private static REPOLabel headLabel, stationLabel, trackLabel;
         private static readonly REPOLabel[] detailLabels = new REPOLabel[DetailLines];
         private static bool removeMode;
         private static bool opening;
@@ -82,6 +82,7 @@ namespace LiveRadio
             // now playing
             AddLabel(p, 30f, 34f, l => headLabel = l);
             AddLabel(p, 24f, 28f, l => stationLabel = l);
+            AddLabel(p, 19f, 22f, l => trackLabel = l);
             for (int i = 0; i < DetailLines; i++) { int slot = i; AddLabel(p, 19f, 20f, l => detailLabels[slot] = l); }
             AddSpace(p, 6f);
 
@@ -166,6 +167,7 @@ namespace LiveRadio
             {
                 if (headLabel != null) headLabel.labelTMP.text = target.Headline();
                 if (stationLabel != null) stationLabel.labelTMP.text = target.StationName();
+                if (trackLabel != null) trackLabel.labelTMP.text = "<color=#C9CEDA>" + target.TrackLine() + "</color>";
 
                 List<string> lines = Radio.Wrap(target.Detail(), LineWidth);
                 for (int i = 0; i < DetailLines; i++)

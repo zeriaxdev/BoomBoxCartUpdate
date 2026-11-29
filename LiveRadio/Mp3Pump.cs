@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using NLayer;
 
@@ -24,11 +26,13 @@ namespace LiveRadio
 
         public long Queued { get { lock (gate) return queued; } }
 
-        public void Add(byte[] data, int length)
+        public void Add(byte[] data, int length) => Add(data, 0, length);
+
+        public void Add(byte[] data, int offset, int length)
         {
             if (length <= 0) return;
             var copy = new byte[length];
-            Buffer.BlockCopy(data, 0, copy, 0, length);
+            Buffer.BlockCopy(data, offset, copy, 0, length);
             lock (gate)
             {
                 if (queued > MaxQueued) { chunks.Clear(); current = null; queued = 0; }
@@ -74,6 +78,80 @@ namespace LiveRadio
         public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>
+    /// Radio servers can mix song titles into the stream ("ICY metadata"): after every N audio bytes comes one length byte (times 16)
+    /// and that many bytes of text such as StreamTitle='Artist - Song';StreamUrl='cover.jpg';. This passes only the audio on and
+    /// reports each title that differs from the one before. N is the "icy-metaint" header; 0 means the stream has no metadata.
+    /// </summary>
+    internal sealed class IcyFilter
+    {
+        private static readonly Regex Title = new Regex("StreamTitle='(.*?)'(;|$)", RegexOptions.Singleline);
+        private static readonly Regex Url = new Regex("StreamUrl='(.*?)'(;|$)", RegexOptions.Singleline);
+
+        private readonly ByteQueue queue;
+        private readonly Action<string, string> onTitle;
+        private readonly byte[] meta = new byte[4096];
+        private int metaInt, untilMeta, metaLeft, metaFill, phase;   // phase: 0 audio, 1 length byte, 2 text
+        private string lastTitle = "";
+
+        public IcyFilter(ByteQueue queue, Action<string, string> onTitle)
+        {
+            this.queue = queue;
+            this.onTitle = onTitle;
+        }
+
+        public void SetMetaInt(int bytes) { metaInt = bytes; untilMeta = bytes; phase = 0; }
+
+        public void Feed(byte[] data, int length)
+        {
+            int i = 0;
+            while (i < length)
+            {
+                if (metaInt <= 0) { queue.Add(data, i, length - i); return; }
+
+                if (phase == 0)
+                {
+                    int take = Math.Min(untilMeta, length - i);
+                    queue.Add(data, i, take);
+                    i += take;
+                    untilMeta -= take;
+                    if (untilMeta == 0) phase = 1;
+                }
+                else if (phase == 1)
+                {
+                    metaLeft = data[i++] * 16;
+                    metaFill = 0;
+                    if (metaLeft == 0) { phase = 0; untilMeta = metaInt; } else phase = 2;
+                }
+                else
+                {
+                    int take = Math.Min(metaLeft, length - i);
+                    Array.Copy(data, i, meta, metaFill, take);
+                    i += take;
+                    metaFill += take;
+                    metaLeft -= take;
+                    if (metaLeft == 0) { Report(); phase = 0; untilMeta = metaInt; }
+                }
+            }
+        }
+
+        private void Report()
+        {
+            string text;
+            try { text = new UTF8Encoding(false, true).GetString(meta, 0, metaFill); }
+            catch (ArgumentException) { text = Encoding.GetEncoding("ISO-8859-1").GetString(meta, 0, metaFill); }   // older stations use Latin-1
+
+            var title = Title.Match(text);
+            if (!title.Success) return;
+            string name = title.Groups[1].Value.Trim().Trim('\0');
+            if (name.Length == 0 || name == lastTitle) return;
+            lastTitle = name;
+
+            var url = Url.Match(text);
+            onTitle(name, url.Success ? url.Groups[1].Value.Trim() : "");
+        }
     }
 
     /// <summary>

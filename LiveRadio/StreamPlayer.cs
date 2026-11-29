@@ -84,7 +84,7 @@ namespace LiveRadio
         {
             Stop();
             Url = url;
-            run = StartCoroutine(Run(url));
+            run = StartCoroutine(Safe(Run(url)));
         }
 
         public void Stop()
@@ -126,6 +126,28 @@ namespace LiveRadio
 
         private static void Note(string text) => Plugin.Log.LogInfo("Radio: " + text);
 
+        /// <summary>Runs a coroutine and turns any exception into a visible problem (an exception would otherwise end it silently, leaving "Connecting" on screen for ever).</summary>
+        private IEnumerator Safe(IEnumerator inner)
+        {
+            while (true)
+            {
+                object step;
+                try
+                {
+                    if (!inner.MoveNext()) yield break;
+                    step = inner.Current;
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogError("Radio: " + e);
+                    Release();
+                    Set(RadioState.Problem, "Something went wrong: " + e.Message);
+                    yield break;
+                }
+                yield return step;
+            }
+        }
+
         // ---- the work: look up the link, connect, play, reconnect when the stream drops ----
 
         private IEnumerator Run(string input)
@@ -139,8 +161,12 @@ namespace LiveRadio
                 if (stream == null) { Note("could not read the link: " + problem); Set(RadioState.Problem, problem ?? "Could not read that link."); yield break; }
 
                 Set(RadioState.Connecting, "Connecting...");
-                string attempt = stream;
-                bool triedHttps = false, wasLive = false;
+                var attempts = new List<string>();
+                if (stream.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) attempts.Add("https://" + stream.Substring(7));
+                attempts.Add(stream);
+                int index = 0;
+                string attempt = attempts[0];
+                bool wasLive = false;
                 problem = null;
 
                 while (true)
@@ -155,21 +181,31 @@ namespace LiveRadio
                         Track = title;
                         CoverUrl = cover;
                         Note("now playing: " + title);
-                        TrackChanged?.Invoke(title, cover);
+                        try { TrackChanged?.Invoke(title, cover); }
+                        catch (Exception e) { Plugin.Log.LogWarning("Radio: the song notice failed: " + e.Message); }
                     });
                     receiver = new Receiver(filter);
                     request = new UnityWebRequest(attempt, UnityWebRequest.kHttpVerbGET, receiver, null);
                     receiver.Owner = request;
                     request.SetRequestHeader("User-Agent", "LiveRadio/" + Plugin.Version + " (Unity)");
                     request.SetRequestHeader("Icy-MetaData", "1");    // ask the station to mix its song titles into the stream
-                    request.SendWebRequest();
+                    string sendError = null;
+                    try { request.SendWebRequest(); }
+                    catch (Exception e) { sendError = e.Message; }   // Unity refuses plain http links right here, with an exception
 
                     float started = Time.realtimeSinceStartup, lastMove = started;
                     long lastBytes = 0;
                     bool playing = false, headersSeen = false;
                     problem = null;
+                    if (sendError != null)
+                    {
+                        Note("could not start: " + sendError);
+                        problem = sendError.IndexOf("nsecure", StringComparison.OrdinalIgnoreCase) >= 0
+                            ? "The game blocks plain http links, and this station has no https link."
+                            : "Could not connect: " + sendError;
+                    }
 
-                    while (!request.isDone)
+                    while (sendError == null && !request.isDone)
                     {
                         long bytes = receiver.Total;
                         float now = Time.realtimeSinceStartup;
@@ -211,11 +247,11 @@ namespace LiveRadio
                         yield return null;
                     }
 
-                    if (!playing && problem == null && !triedHttps && attempt.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                    if (!playing && index + 1 < attempts.Count)
                     {
-                        // many stations answer on https too; the game may not allow plain http
-                        attempt = "https://" + attempt.Substring(7);
-                        triedHttps = true;
+                        Note("that did not work (" + (problem ?? request.error ?? "no answer") + "), trying " + attempts[index + 1]);
+                        index++;
+                        attempt = attempts[index];
                         continue;
                     }
 

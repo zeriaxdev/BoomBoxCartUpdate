@@ -12,64 +12,73 @@ namespace LiveRadio
 
     /// <summary>
     /// A small "now playing" notice on the screen when the station announces a new song: a spinning disc (or the cover picture
-    /// when the station supplies one), then the artist and title. It slides in, stays a few seconds and fades out.
+    /// when the station supplies one), then the artist and title. It lives inside the game's own HUD canvas and uses the HUD's
+    /// font and material, so it gets the same screen effects as the health and stamina. It slides in, stays a few seconds and fades out.
     /// </summary>
     internal sealed class NowPlaying : MonoBehaviour
     {
+        private const float DesignHeight = 1080f;   // the sizes below are for a screen 1080 units high; they are scaled to the HUD canvas
+
         private static NowPlaying instance;
 
-        private CanvasGroup group;
-        private RectTransform panel, disc;
+        private CanvasGroup holderGroup, group;
+        private RectTransform holder, panel, disc;
         private RawImage discImage, coverImage;
         private TextMeshProUGUI header, line;
         private Texture2D discTexture, coverTexture;
         private Coroutine routine, coverRoutine;
         private string current = "";
-        private float shownFor;
+        private float shownFor, unit = 1f;
 
         internal static void Show(string title, string coverUrl)
         {
             if (instance == null)
             {
-                var host = new GameObject("LiveRadioHud");
-                DontDestroyOnLoad(host);
+                var hud = HUDCanvas.instance;
+                if (hud == null) return;   // no HUD (for example in a menu): nothing to show it on
+
+                var canvas = hud.GetComponentInParent<Canvas>() ?? hud.GetComponentInChildren<Canvas>();
+                Transform parent = canvas != null ? canvas.rootCanvas.transform : hud.transform;
+
+                var host = new GameObject("LiveRadioHud", typeof(RectTransform));
+                var rect = (RectTransform)host.transform;
+                rect.SetParent(parent, false);
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+                rect.localScale = Vector3.one;
                 instance = host.AddComponent<NowPlaying>();
-                instance.Build();
+                instance.Build(rect);
             }
             instance.Display(title, coverUrl);
         }
 
         // ---- building the little panel ----
 
-        private void Build()
+        private void Build(RectTransform root)
         {
-            var canvas = gameObject.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 60;
-            var scaler = gameObject.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 0.5f;
+            holder = root;
+            holderGroup = gameObject.AddComponent<CanvasGroup>();
+            holderGroup.blocksRaycasts = false;
+            holderGroup.interactable = false;
 
-            panel = NewRect("Panel", transform);
+            panel = NewRect("Panel", holder);
             panel.sizeDelta = new Vector2(470f, 78f);
             group = panel.gameObject.AddComponent<CanvasGroup>();
             group.alpha = 0f;
-            group.blocksRaycasts = false;
-            group.interactable = false;
 
             var back = NewRect("Back", panel);
             back.anchorMin = Vector2.zero; back.anchorMax = Vector2.one; back.offsetMin = back.offsetMax = Vector2.zero;
-            Paint(back, new Color(0.03f, 0.04f, 0.06f, 0.8f));
+            Paint(back, new Color(0f, 0f, 0f, 0.45f));
 
             var accent = NewRect("Accent", panel);
             accent.anchorMin = new Vector2(0f, 0f); accent.anchorMax = new Vector2(0f, 1f); accent.pivot = new Vector2(0f, 0.5f);
-            accent.offsetMin = new Vector2(0f, 0f); accent.offsetMax = new Vector2(4f, 0f);
-            Paint(accent, new Color(1f, 0.55f, 0.08f, 1f));
+            accent.offsetMin = new Vector2(0f, 0f); accent.offsetMax = new Vector2(3f, 0f);
+            Paint(accent, new Color(1f, 0.5f, 0.1f, 1f));
 
             disc = NewRect("Disc", panel);
-            Place(disc, 18f, 11f, 56f, 56f);
             disc.pivot = new Vector2(0.5f, 0.5f);
+            disc.sizeDelta = new Vector2(56f, 56f);
             disc.anchoredPosition = new Vector2(18f + 28f, -(11f + 28f));
             discTexture = MakeDisc();
             discImage = disc.gameObject.AddComponent<RawImage>();
@@ -82,10 +91,15 @@ namespace LiveRadio
             coverImage.raycastTarget = false;
             coverImage.gameObject.SetActive(false);
 
-            var font = GameFont();
-            header = NewText("Header", panel, font, 15f, new Color(1f, 0.55f, 0.08f), 88f, 12f, 360f, 20f);
+            HudStyle(out TMP_FontAsset font, out Material material);
+            header = NewText("Header", panel, font, material, 17f, new Color(1f, 0.5f, 0.1f), 88f, 11f, 360f, 22f);
             header.text = "NOW PLAYING";
-            line = NewText("Line", panel, font, 25f, Color.white, 88f, 33f, 372f, 34f);
+            line = NewText("Line", panel, font, material, 30f, new Color(0.95f, 0.95f, 0.9f), 88f, 32f, 372f, 38f);
+
+            var canvasRect = holder.rect;
+            unit = canvasRect.height > 1f ? canvasRect.height / DesignHeight : 1f;
+            panel.localScale = Vector3.one * unit;
+            Plugin.Log.LogInfo($"Radio notice: HUD canvas {holder.rect.width:0}x{holder.rect.height:0}, scale {unit:0.00}");
         }
 
         private static RectTransform NewRect(string name, Transform parent)
@@ -111,12 +125,13 @@ namespace LiveRadio
             image.raycastTarget = false;
         }
 
-        private static TextMeshProUGUI NewText(string name, Transform parent, TMP_FontAsset font, float size, Color color, float x, float y, float width, float height)
+        private static TextMeshProUGUI NewText(string name, Transform parent, TMP_FontAsset font, Material material, float size, Color color, float x, float y, float width, float height)
         {
             var rect = NewRect(name, parent);
             Place(rect, x, y, width, height);
             var text = rect.gameObject.AddComponent<TextMeshProUGUI>();
             if (font != null) text.font = font;
+            if (material != null) text.fontSharedMaterial = material;
             text.fontSize = size;
             text.color = color;
             text.textWrappingMode = TextWrappingModes.NoWrap;
@@ -126,25 +141,29 @@ namespace LiveRadio
             return text;
         }
 
-        /// <summary>The font most of the texts on screen already use, so the notice looks like part of the game's HUD.</summary>
-        private static TMP_FontAsset GameFont()
+        /// <summary>The font and material most of the game's own HUD texts use (health, stamina, money, goals).</summary>
+        private static void HudStyle(out TMP_FontAsset font, out Material material)
         {
+            font = null;
+            material = null;
             try
             {
                 var counts = new Dictionary<TMP_FontAsset, int>();
-                foreach (var text in Resources.FindObjectsOfTypeAll<TextMeshProUGUI>())
+                var materials = new Dictionary<TMP_FontAsset, Material>();
+                foreach (var ui in UnityEngine.Object.FindObjectsOfType<SemiUI>())
                 {
-                    if (text == null || text.font == null || !text.gameObject.scene.IsValid() || !text.isActiveAndEnabled) continue;
+                    var text = ui != null ? ui.uiText : null;
+                    if (text == null || text.font == null) continue;
                     counts.TryGetValue(text.font, out int n);
                     counts[text.font] = n + 1;
+                    if (!materials.ContainsKey(text.font)) materials[text.font] = text.fontSharedMaterial;
                 }
-                TMP_FontAsset best = null;
                 int most = 0;
-                foreach (var pair in counts) if (pair.Value > most) { most = pair.Value; best = pair.Key; }
-                if (best != null) { Plugin.Log.LogInfo("Radio notice font: " + best.name); return best; }
+                foreach (var pair in counts) if (pair.Value > most) { most = pair.Value; font = pair.Key; }
+                if (font != null) { materials.TryGetValue(font, out material); Plugin.Log.LogInfo("Radio notice font: " + font.name + (material != null ? " / " + material.name : "")); return; }
             }
-            catch (Exception e) { Plugin.Log.LogWarning("Could not pick the game's font: " + e.Message); }
-            return TMP_Settings.defaultFontAsset;
+            catch (Exception e) { Plugin.Log.LogWarning("Could not read the game's HUD font: " + e.Message); }
+            font = TMP_Settings.defaultFontAsset;
         }
 
         /// <summary>A vinyl record: dark grooves, an orange label and two glints, so the spin can be seen.</summary>
@@ -184,7 +203,7 @@ namespace LiveRadio
         private void Display(string title, string coverUrl)
         {
             current = title;
-            line.text = Radio.Shorten(title, 40);
+            line.text = Radio.Shorten(title, 36);
             Corner(Plugin.NoticePosition.Value);
 
             // the disc until a cover arrives
@@ -206,13 +225,13 @@ namespace LiveRadio
             float x = where == ToastPosition.TopRight ? -48f : where == ToastPosition.TopCenter ? 0f : 48f;
             float y = where == ToastPosition.BottomLeft ? 210f : -290f;
             if (where == ToastPosition.TopRight || where == ToastPosition.TopCenter) y = -60f;
-            panel.anchoredPosition = new Vector2(x, y);
+            panel.anchoredPosition = new Vector2(x, y) * unit;
         }
 
         private IEnumerator Animate()
         {
             Vector2 rest = panel.anchoredPosition;
-            Vector2 start = rest + new Vector2(-70f, 0f);
+            Vector2 start = rest + new Vector2(-70f, 0f) * unit;
             float hold = Mathf.Max(2f, Plugin.NoticeSeconds.Value);
             shownFor = 0f;
 
@@ -239,6 +258,7 @@ namespace LiveRadio
 
         private void Update()
         {
+            if (holderGroup != null) holderGroup.alpha = HUD.instance != null && HUD.instance.hidden ? 0f : 1f;   // hide together with the HUD
             if (group != null && group.alpha > 0f) disc.Rotate(0f, 0f, -150f * Time.unscaledDeltaTime);
         }
 
@@ -246,8 +266,9 @@ namespace LiveRadio
 
         private IEnumerator LoadCover(string url, string forTitle)
         {
-            var tries = new List<string> { url };
-            if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) tries.Add("https://" + url.Substring(7));
+            var tries = new List<string>();
+            if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) tries.Add("https://" + url.Substring(7));   // the game blocks plain http
+            tries.Add(url);
 
             foreach (string address in tries)
             {
@@ -255,11 +276,15 @@ namespace LiveRadio
                 string path = Uri.TryCreate(address, UriKind.Absolute, out var uri) ? uri.AbsolutePath.ToLowerInvariant() : "";
                 if (!(path.EndsWith(".jpg") || path.EndsWith(".jpeg") || path.EndsWith(".png"))) yield break;   // only pictures
 
-                using (var request = UnityWebRequestTexture.GetTexture(address))
+                UnityWebRequest request = null;
+                string sendError = null;
+                try { request = UnityWebRequestTexture.GetTexture(address); request.timeout = 8; request.SendWebRequest(); }
+                catch (Exception e) { sendError = e.Message; }
+                if (sendError != null) { request?.Dispose(); continue; }
+
+                using (request)
                 {
-                    request.timeout = 8;
-                    var op = request.SendWebRequest();
-                    while (!op.isDone)
+                    while (!request.isDone)
                     {
                         if (request.downloadedBytes > 3000000UL) { request.Abort(); break; }   // a cover is never this big
                         yield return null;

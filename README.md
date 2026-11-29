@@ -33,7 +33,7 @@ Everyone can press **Save this station for me** on what is playing, so good link
 - **MP3 streams**, for example `https://stream.radioparadise.com/mp3-128` or `https://stream.radiohelsinki.fi/`. Most stations offer an MP3 stream.
 - **`.m3u` and `.pls` playlists**: the first playable stream inside is used, and AAC and Ogg entries are skipped.
 - **Not supported:** AAC streams, Ogg streams and HLS (`.m3u8`). The radio tells you when a link is one of those.
-- Plain `http://` links are retried as `https://` if the game refuses them.
+- The game does not allow plain `http://` links, so an `http://` link is tried as `https://` first. Stations that only offer plain http cannot be played.
 - The radio decodes MP3 itself (NLayer), because the game's own audio loader cannot play endless live streams.
 
 ## Settings

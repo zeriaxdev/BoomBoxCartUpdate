@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+- Fix: a plain `http://` link made the radio hang on "Connecting" for ever, because the game refuses plain http by throwing an error that ended the radio's work silently. Any error now shows as a problem on the page, and an `http://` link is tried as `https://` first.
+- The now-playing notice is part of the game's own HUD: it sits in the HUD canvas, uses the HUD's font and material (so it gets the same screen effects as health and stamina) and hides with the HUD.
+
 ## 0.1.2
 - A "now playing" notice when a new song starts: spinning record or the station's cover picture, artist and title, only for a radio you can hear and only on a new song. The current song shows on the radio page too. Settings under `Notice`.
 - Song titles come from the station's own metadata (ICY), which is now removed from the audio before decoding. Checked on real Radio Paradise audio outside the game.

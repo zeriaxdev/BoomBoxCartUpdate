@@ -12,7 +12,7 @@ The radio page also has **Stop the radio**, **Let someone else DJ**, a **Volume*
 
 ## Now playing
 
-When a new song starts on a station that sends song titles, a small notice slides in under your health and stamina: a spinning record (or the cover picture, when the station gives a link to one) with the artist and title. It shows only for a radio you can actually hear, only when the song changes, and fades after a few seconds. The current song is also on the radio page. Some stations, such as Radio Paradise, send titles and covers; others send none, and then nothing appears.
+When a new song starts on a station that sends song titles, a small notice slides in under your health and stamina, like a game toast: a square cover picture (or a spinning record) on the left, the song in big letters and the artist under it. Names that are too long scroll sideways. It shows only for a radio you can actually hear, only when the song changes, and fades after a few seconds. The current song is also on the radio page. Some stations, such as Radio Paradise, send titles and covers; others send none, and then nothing appears.
 
 Settings under `Notice`: on or off, position (TopLeft, TopRight, TopCenter, BottomLeft), seconds, and whether to show the cover picture. The picture is loaded from the address the station supplies, so that image server sees your IP address; turn `ShowCoverPicture` off to keep only the spinning disc.
 

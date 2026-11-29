@@ -153,7 +153,7 @@ namespace LiveRadio
 
             Vector3 here = Camera.main != null ? Camera.main.transform.position : transform.position;
             if ((transform.position - here).sqrMagnitude > Plugin.Range.Value * Plugin.Range.Value) return;   // too far away to hear it
-            NowPlaying.Show(title, cover);
+            NowPlaying.Show(title, cover, Title);
         }
 
         private void Update()

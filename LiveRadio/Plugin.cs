@@ -28,7 +28,7 @@ namespace LiveRadio
     {
         public const string Guid = "zeriaxdev.LiveRadio";
         public const string Name = "Live Radio";
-        public const string Version = "0.1.3";
+        public const string Version = "0.1.4";
 
         internal static Plugin Instance;
         internal static ManualLogSource Log;

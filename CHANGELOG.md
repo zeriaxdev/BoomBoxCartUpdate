@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4
+- The now-playing notice is redrawn like a game toast: a square cover picture (or the spinning record) on the left, the song in big letters and the artist under it ("Artist - Song" is split; a title without a dash shows the station name instead). Names that are too long scroll sideways.
+- Its texts are copies of texts the game's own HUD draws, so the font, material and screen effects are the HUD's. This is meant to fix the missing text seen in 0.1.2.
+
 ## 0.1.3
 - Fix: a plain `http://` link made the radio hang on "Connecting" for ever, because the game refuses plain http by throwing an error that ended the radio's work silently. Any error now shows as a problem on the page, and an `http://` link is tried as `https://` first.
 - The now-playing notice is part of the game's own HUD: it sits in the HUD canvas, uses the HUD's font and material (so it gets the same screen effects as health and stamina) and hides with the HUD.

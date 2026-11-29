@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -11,26 +12,38 @@ namespace LiveRadio
     public enum ToastPosition { TopLeft, TopRight, TopCenter, BottomLeft }
 
     /// <summary>
-    /// A small "now playing" notice on the screen when the station announces a new song: a spinning disc (or the cover picture
-    /// when the station supplies one), then the artist and title. It lives inside the game's own HUD canvas and uses the HUD's
-    /// font and material, so it gets the same screen effects as the health and stamina. It slides in, stays a few seconds and fades out.
+    /// A "now playing" notice for when the station announces a new song, in the style of a game toast: a square cover picture (or a
+    /// spinning record) on the left, the song in big letters and the artist under it. Long names scroll sideways. It lives inside the
+    /// game's own HUD canvas and its texts are copies of the HUD's own, so it gets the same look and screen effects as health and stamina.
     /// </summary>
     internal sealed class NowPlaying : MonoBehaviour
     {
-        private const float DesignHeight = 1080f;   // the sizes below are for a screen 1080 units high; they are scaled to the HUD canvas
+        private const float DesignHeight = 1080f;     // sizes below are for a screen 1080 units high; they are scaled to the HUD canvas
+        private const float PanelWidth = 440f, PanelHeight = 86f, Slot = 70f, TextLeft = 92f, TextWidth = 332f;
+        private const float ScrollSpeed = 48f, PauseStart = 1.3f, PauseEnd = 1.0f;
 
         private static NowPlaying instance;
+
+        /// <summary>One line of text in a clipping window; if it is wider than the window it scrolls.</summary>
+        private sealed class Line
+        {
+            public RectTransform window;
+            public TextMeshProUGUI text;
+            public float overflow;
+            public float height;
+        }
 
         private CanvasGroup holderGroup, group;
         private RectTransform holder, panel, disc;
         private RawImage discImage, coverImage;
-        private TextMeshProUGUI header, line;
+        private TextMeshProUGUI header;
+        private readonly Line song = new Line(), artist = new Line();
         private Texture2D discTexture, coverTexture;
         private Coroutine routine, coverRoutine;
         private string current = "";
-        private float shownFor, unit = 1f;
+        private float unit = 1f, startedAt;
 
-        internal static void Show(string title, string coverUrl)
+        internal static void Show(string title, string coverUrl, string station)
         {
             if (instance == null)
             {
@@ -50,10 +63,10 @@ namespace LiveRadio
                 instance = host.AddComponent<NowPlaying>();
                 instance.Build(rect);
             }
-            instance.Display(title, coverUrl);
+            instance.Display(title, coverUrl, station);
         }
 
-        // ---- building the little panel ----
+        // ---- building the panel ----
 
         private void Build(RectTransform root)
         {
@@ -63,43 +76,46 @@ namespace LiveRadio
             holderGroup.interactable = false;
 
             panel = NewRect("Panel", holder);
-            panel.sizeDelta = new Vector2(470f, 78f);
+            panel.sizeDelta = new Vector2(PanelWidth, PanelHeight);
             group = panel.gameObject.AddComponent<CanvasGroup>();
             group.alpha = 0f;
 
             var back = NewRect("Back", panel);
             back.anchorMin = Vector2.zero; back.anchorMax = Vector2.one; back.offsetMin = back.offsetMax = Vector2.zero;
-            Paint(back, new Color(0f, 0f, 0f, 0.45f));
+            Paint(back, new Color(0.04f, 0.045f, 0.06f, 0.72f));
 
             var accent = NewRect("Accent", panel);
             accent.anchorMin = new Vector2(0f, 0f); accent.anchorMax = new Vector2(0f, 1f); accent.pivot = new Vector2(0f, 0.5f);
             accent.offsetMin = new Vector2(0f, 0f); accent.offsetMax = new Vector2(3f, 0f);
             Paint(accent, new Color(1f, 0.5f, 0.1f, 1f));
 
+            // the square on the left: a spinning record, or the cover picture
+            float pad = (PanelHeight - Slot) / 2f;
             disc = NewRect("Disc", panel);
             disc.pivot = new Vector2(0.5f, 0.5f);
-            disc.sizeDelta = new Vector2(56f, 56f);
-            disc.anchoredPosition = new Vector2(18f + 28f, -(11f + 28f));
+            disc.sizeDelta = new Vector2(Slot - 8f, Slot - 8f);
+            disc.anchoredPosition = new Vector2(10f + Slot / 2f, -(pad + Slot / 2f));
             discTexture = MakeDisc();
             discImage = disc.gameObject.AddComponent<RawImage>();
             discImage.texture = discTexture;
             discImage.raycastTarget = false;
 
             var cover = NewRect("Cover", panel);
-            Place(cover, 18f, 11f, 56f, 56f);
+            Place(cover, 10f, pad, Slot, Slot);
             coverImage = cover.gameObject.AddComponent<RawImage>();
             coverImage.raycastTarget = false;
             coverImage.gameObject.SetActive(false);
 
-            HudStyle(out TMP_FontAsset font, out Material material);
-            header = NewText("Header", panel, font, material, 17f, new Color(1f, 0.5f, 0.1f), 88f, 11f, 360f, 22f);
+            // texts: copies of the game's own HUD text, so the font, material and effects match
+            TextMeshProUGUI template = HudTemplate(out TMP_FontAsset fallbackFont);
+            header = MakeText("Header", panel, template, fallbackFont, 14f, new Color(1f, 0.5f, 0.1f), TextLeft, 8f, TextWidth, 18f);
             header.text = "NOW PLAYING";
-            line = NewText("Line", panel, font, material, 30f, new Color(0.95f, 0.95f, 0.9f), 88f, 32f, 372f, 38f);
+            MakeLine(song, "Song", template, fallbackFont, 29f, new Color(0.96f, 0.96f, 0.92f), TextLeft, 25f, 36f);
+            MakeLine(artist, "Artist", template, fallbackFont, 20f, new Color(0.72f, 0.75f, 0.8f), TextLeft, 58f, 24f);
 
-            var canvasRect = holder.rect;
-            unit = canvasRect.height > 1f ? canvasRect.height / DesignHeight : 1f;
+            unit = holder.rect.height > 1f ? holder.rect.height / DesignHeight : 1f;
             panel.localScale = Vector3.one * unit;
-            Plugin.Log.LogInfo($"Radio notice: HUD canvas {holder.rect.width:0}x{holder.rect.height:0}, scale {unit:0.00}");
+            Plugin.Log.LogInfo($"Radio notice: HUD canvas {holder.rect.width:0}x{holder.rect.height:0}, scale {unit:0.00}, texts copied from {(template != null ? template.name : "(none, default font)")}");
         }
 
         private static RectTransform NewRect(string name, Transform parent)
@@ -125,45 +141,78 @@ namespace LiveRadio
             image.raycastTarget = false;
         }
 
-        private static TextMeshProUGUI NewText(string name, Transform parent, TMP_FontAsset font, Material material, float size, Color color, float x, float y, float width, float height)
+        /// <summary>A text for the notice: a copy of a text the game's HUD already draws (so it renders exactly like the HUD), or a plain one as a fallback.</summary>
+        private static TextMeshProUGUI MakeText(string name, Transform parent, TextMeshProUGUI template, TMP_FontAsset fallbackFont, float size, Color color, float x, float y, float width, float height)
         {
-            var rect = NewRect(name, parent);
-            Place(rect, x, y, width, height);
-            var text = rect.gameObject.AddComponent<TextMeshProUGUI>();
-            if (font != null) text.font = font;
-            if (material != null) text.fontSharedMaterial = material;
+            TextMeshProUGUI text;
+            if (template != null)
+            {
+                var copy = UnityEngine.Object.Instantiate(template.gameObject, parent, false);
+                copy.name = name;
+                copy.SetActive(true);
+                foreach (Transform child in copy.transform) UnityEngine.Object.Destroy(child.gameObject);
+                foreach (var script in copy.GetComponents<MonoBehaviour>()) if (!(script is TextMeshProUGUI)) UnityEngine.Object.Destroy(script);
+                text = copy.GetComponent<TextMeshProUGUI>();
+            }
+            else
+            {
+                var rect = NewRect(name, parent);
+                text = rect.gameObject.AddComponent<TextMeshProUGUI>();
+                if (fallbackFont != null) text.font = fallbackFont;
+            }
+
+            var r = text.rectTransform;
+            r.SetParent(parent, false);
+            r.anchorMin = r.anchorMax = new Vector2(0f, 1f);
+            r.pivot = new Vector2(0f, 1f);
+            r.localScale = Vector3.one;
+            Place(r, x, y, width, height);
+
+            text.enableAutoSizing = false;
             text.fontSize = size;
             text.color = color;
             text.textWrappingMode = TextWrappingModes.NoWrap;
-            text.overflowMode = TextOverflowModes.Ellipsis;
+            text.overflowMode = TextOverflowModes.Overflow;
             text.alignment = TextAlignmentOptions.MidlineLeft;
+            text.margin = Vector4.zero;
             text.raycastTarget = false;
             return text;
         }
 
-        /// <summary>The font and material most of the game's own HUD texts use (health, stamina, money, goals).</summary>
-        private static void HudStyle(out TMP_FontAsset font, out Material material)
+        private void MakeLine(Line line, string name, TextMeshProUGUI template, TMP_FontAsset fallbackFont, float size, Color color, float x, float y, float height)
         {
-            font = null;
-            material = null;
+            line.height = height;
+            line.window = NewRect(name + " window", panel);
+            Place(line.window, x, y, TextWidth, height);
+            line.window.gameObject.AddComponent<RectMask2D>();
+            line.text = MakeText(name, line.window, template, fallbackFont, size, color, 0f, 0f, 2400f, height);
+        }
+
+        /// <summary>The game HUD text to copy: one that shows letters if possible (so the font has them), otherwise the most common.</summary>
+        private static TextMeshProUGUI HudTemplate(out TMP_FontAsset fallbackFont)
+        {
+            fallbackFont = TMP_Settings.defaultFontAsset;
             try
             {
+                TextMeshProUGUI withLetters = null, common = null;
                 var counts = new Dictionary<TMP_FontAsset, int>();
-                var materials = new Dictionary<TMP_FontAsset, Material>();
+                var first = new Dictionary<TMP_FontAsset, TextMeshProUGUI>();
                 foreach (var ui in UnityEngine.Object.FindObjectsOfType<SemiUI>())
                 {
                     var text = ui != null ? ui.uiText : null;
                     if (text == null || text.font == null) continue;
+                    if (withLetters == null && Regex.IsMatch(text.text ?? "", "[A-Za-z]{3,}")) withLetters = text;
                     counts.TryGetValue(text.font, out int n);
                     counts[text.font] = n + 1;
-                    if (!materials.ContainsKey(text.font)) materials[text.font] = text.fontSharedMaterial;
+                    if (!first.ContainsKey(text.font)) first[text.font] = text;
                 }
                 int most = 0;
-                foreach (var pair in counts) if (pair.Value > most) { most = pair.Value; font = pair.Key; }
-                if (font != null) { materials.TryGetValue(font, out material); Plugin.Log.LogInfo("Radio notice font: " + font.name + (material != null ? " / " + material.name : "")); return; }
+                foreach (var pair in counts) if (pair.Value > most) { most = pair.Value; common = first[pair.Key]; }
+                var pick = withLetters ?? common;
+                if (pick != null) { Plugin.Log.LogInfo($"Radio notice copies the HUD text \"{pick.name}\" (font {pick.font.name})"); return pick; }
             }
-            catch (Exception e) { Plugin.Log.LogWarning("Could not read the game's HUD font: " + e.Message); }
-            font = TMP_Settings.defaultFontAsset;
+            catch (Exception e) { Plugin.Log.LogWarning("Could not read the game's HUD texts: " + e.Message); }
+            return null;
         }
 
         /// <summary>A vinyl record: dark grooves, an orange label and two glints, so the spin can be seen.</summary>
@@ -200,13 +249,24 @@ namespace LiveRadio
 
         // ---- showing a song ----
 
-        private void Display(string title, string coverUrl)
+        /// <summary>"Artist - Song" becomes the song (big) and the artist (small); a title without a dash shows the station under it.</summary>
+        private static void Split(string title, string station, out string big, out string small)
+        {
+            int dash = title.IndexOf(" - ", StringComparison.Ordinal);
+            if (dash > 0 && dash < title.Length - 3) { small = title.Substring(0, dash).Trim(); big = title.Substring(dash + 3).Trim(); }
+            else { big = title.Trim(); small = station ?? ""; }
+        }
+
+        private void Display(string title, string coverUrl, string station)
         {
             current = title;
-            line.text = Radio.Shorten(title, 36);
+            Split(title, station, out string big, out string small);
+            SetLine(song, big);
+            SetLine(artist, small);
+            artist.window.gameObject.SetActive(small.Length > 0);
             Corner(Plugin.NoticePosition.Value);
 
-            // the disc until a cover arrives
+            // the record until a cover arrives
             discImage.gameObject.SetActive(true);
             coverImage.gameObject.SetActive(false);
             if (coverRoutine != null) StopCoroutine(coverRoutine);
@@ -214,6 +274,14 @@ namespace LiveRadio
 
             if (routine != null) StopCoroutine(routine);
             routine = StartCoroutine(Animate());
+        }
+
+        private static void SetLine(Line line, string value)
+        {
+            line.text.text = value;
+            line.text.ForceMeshUpdate();
+            line.overflow = Mathf.Max(0f, line.text.preferredWidth - TextWidth + 6f);
+            line.text.rectTransform.anchoredPosition = Vector2.zero;
         }
 
         private void Corner(ToastPosition where)
@@ -231,9 +299,11 @@ namespace LiveRadio
         private IEnumerator Animate()
         {
             Vector2 rest = panel.anchoredPosition;
-            Vector2 start = rest + new Vector2(-70f, 0f) * unit;
-            float hold = Mathf.Max(2f, Plugin.NoticeSeconds.Value);
-            shownFor = 0f;
+            Vector2 start = rest + new Vector2(-80f, 0f) * unit;
+            float longest = Mathf.Max(song.overflow, artist.overflow);
+            float scrolling = longest > 0f ? PauseStart + longest / ScrollSpeed + PauseEnd : 0f;
+            float hold = Mathf.Min(18f, Mathf.Max(2f, Plugin.NoticeSeconds.Value, scrolling + 0.8f));
+            startedAt = Time.unscaledTime;
 
             for (float t = 0f; t < 0.35f; t += Time.unscaledDeltaTime)
             {
@@ -244,8 +314,9 @@ namespace LiveRadio
             }
             panel.anchoredPosition = rest;
             group.alpha = 1f;
+            startedAt = Time.unscaledTime;   // the scrolling starts once it has slid in
 
-            while (shownFor < hold) { shownFor += Time.unscaledDeltaTime; yield return null; }
+            for (float shown = 0f; shown < hold; shown += Time.unscaledDeltaTime) yield return null;
 
             for (float t = 0f; t < 0.6f; t += Time.unscaledDeltaTime)
             {
@@ -259,7 +330,22 @@ namespace LiveRadio
         private void Update()
         {
             if (holderGroup != null) holderGroup.alpha = HUD.instance != null && HUD.instance.hidden ? 0f : 1f;   // hide together with the HUD
-            if (group != null && group.alpha > 0f) disc.Rotate(0f, 0f, -150f * Time.unscaledDeltaTime);
+            if (group == null || group.alpha <= 0f) return;
+
+            disc.Rotate(0f, 0f, -150f * Time.unscaledDeltaTime);
+            Scroll(song);
+            Scroll(artist);
+        }
+
+        /// <summary>Wait, slide the text left until its end shows, wait, then start again.</summary>
+        private void Scroll(Line line)
+        {
+            if (line.overflow <= 0f) return;
+            float travel = line.overflow / ScrollSpeed;
+            float cycle = PauseStart + travel + PauseEnd;
+            float m = (Time.unscaledTime - startedAt) % cycle;
+            float x = m < PauseStart ? 0f : m < PauseStart + travel ? -line.overflow * ((m - PauseStart) / travel) : -line.overflow;
+            line.text.rectTransform.anchoredPosition = new Vector2(x, 0f);
         }
 
         // ---- the cover picture, when the station gives a link to one ----
@@ -293,9 +379,9 @@ namespace LiveRadio
 
                     var texture = DownloadHandlerTexture.GetContent(request);
                     if (texture == null) continue;
-                    if (texture.width > 4096 || texture.height > 4096 || current != forTitle) { Destroy(texture); yield break; }
+                    if (texture.width > 4096 || texture.height > 4096 || current != forTitle) { UnityEngine.Object.Destroy(texture); yield break; }
 
-                    if (coverTexture != null) Destroy(coverTexture);
+                    if (coverTexture != null) UnityEngine.Object.Destroy(coverTexture);
                     coverTexture = texture;
                     coverImage.texture = texture;
                     coverImage.gameObject.SetActive(true);
